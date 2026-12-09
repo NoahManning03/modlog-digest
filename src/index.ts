@@ -1,0 +1,118 @@
+import { serve } from '@hono/node-server';
+import {
+  context,
+  createServer,
+  getServerPort,
+  redis,
+} from '@devvit/web/server';
+import type { SettingsValidationRequest, SettingsValidationResponse, UiResponse } from '@devvit/web/shared';
+import type { MenuItemRequest } from '@devvit/web/shared';
+import type { OnAppInstallRequest, OnAppUpgradeRequest, TriggerResponse } from '@devvit/web/shared';
+import type { TaskRequest, TaskResponse } from '@devvit/web/server';
+import { Hono } from 'hono';
+import { parseDay, parseHour } from './digest/settings.ts';
+import { KEYS } from './runtime/keys.ts';
+import { acquireLock } from './runtime/lock.ts';
+import { runDigest } from './runtime/run.ts';
+import { ensureWeeklySchedule, requestScheduleUpdate } from './runtime/schedule.ts';
+
+const app = new Hono();
+
+app.post('/internal/triggers/on-app-install', async (c) => {
+  const body = await c.req.json<OnAppInstallRequest>();
+  const name = body.subreddit?.name ?? context.subredditName;
+  console.log(`Modlog Digest installed on r/${name}`);
+
+  const already = await redis.get(KEYS.installDone);
+  if (already === 'done') {
+    try {
+      await ensureWeeklySchedule();
+    } catch (error) {
+      console.error('Install schedule refresh failed', error instanceof Error ? error.message : 'unknown');
+    }
+    return c.json<TriggerResponse>({});
+  }
+
+  const locked = await acquireLock(KEYS.installLock, 10 * 60 * 1000);
+  if (!locked) return c.json<TriggerResponse>({});
+
+  const result = await runDigest('install');
+  if (result.ok) {
+    await redis.set(KEYS.installDone, 'done');
+    return c.json<TriggerResponse>({});
+  }
+  await redis.del(KEYS.installLock);
+  return c.json<TriggerResponse>({}, 500);
+});
+
+app.post('/internal/triggers/on-app-upgrade', async (c) => {
+  await c.req.json<OnAppUpgradeRequest>();
+  try {
+    await ensureWeeklySchedule();
+  } catch (error) {
+    console.error('Upgrade schedule refresh failed', error instanceof Error ? error.message : 'unknown');
+  }
+  return c.json<TriggerResponse>({});
+});
+
+app.post('/internal/menu/generate-digest', async (c) => {
+  const request = await c.req.json<MenuItemRequest>();
+  console.log(`Manual digest requested from ${request.location}`);
+  const result = await runDigest('manual');
+  return c.json<UiResponse>({
+    showToast: {
+      text: result.message,
+      appearance: result.ok ? 'success' : 'neutral',
+    },
+  });
+});
+
+app.post('/internal/scheduler/weekly-digest', async (c) => {
+  await c.req.json<TaskRequest>();
+  await runDigest('schedule');
+  return c.json<TaskResponse>({});
+});
+
+app.post('/internal/scheduler/apply-schedule', async (c) => {
+  await c.req.json<TaskRequest>();
+  try {
+    await ensureWeeklySchedule();
+  } catch (error) {
+    console.error('Delayed schedule refresh failed', error instanceof Error ? error.message : 'unknown');
+  }
+  return c.json<TaskResponse>({});
+});
+
+app.post('/internal/settings/validate-day', async (c) => {
+  const { value } = await c.req.json<SettingsValidationRequest<string>>();
+  const day = parseDay(value);
+  if (day === undefined) {
+    return c.json<SettingsValidationResponse>({ success: false, error: 'Choose a day of the week.' });
+  }
+  try {
+    await requestScheduleUpdate({ day });
+  } catch (error) {
+    console.error('Could not apply the new digest day yet', error instanceof Error ? error.message : 'unknown');
+  }
+  return c.json<SettingsValidationResponse>({ success: true });
+});
+
+app.post('/internal/settings/validate-hour', async (c) => {
+  const { value } = await c.req.json<SettingsValidationRequest<string>>();
+  const hour = parseHour(value);
+  if (hour === undefined) {
+    return c.json<SettingsValidationResponse>({ success: false, error: 'Choose an hour from 0 to 23 UTC.' });
+  }
+  try {
+    await requestScheduleUpdate({ hour });
+  } catch (error) {
+    console.error('Could not apply the new digest hour yet', error instanceof Error ? error.message : 'unknown');
+  }
+  return c.json<SettingsValidationResponse>({ success: true });
+});
+
+serve({
+  fetch: app.fetch,
+  createServer,
+  port: getServerPort(),
+});
