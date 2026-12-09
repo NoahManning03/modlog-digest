@@ -1,0 +1,219 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "modlog-digest",
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs"
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Generate mod digest now",
+        "description": "Build a mod-log digest for the last 7 days and send it to modmail.",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/generate-digest"
+      }
+    ]
+  },
+  "triggers": {
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onAppUpgrade": "/internal/triggers/on-app-upgrade"
+  },
+  "scheduler": {
+    "tasks": {
+      "weekly-digest": {
+        "endpoint": "/internal/scheduler/weekly-digest"
+      },
+      "apply-schedule": {
+        "endpoint": "/internal/scheduler/apply-schedule"
+      }
+    }
+  },
+  "settings": {
+    "subreddit": {
+      "digestDay": {
+        "type": "select",
+        "label": "Weekly digest day (UTC)",
+        "options": [
+          {
+            "label": "Sunday",
+            "value": "0"
+          },
+          {
+            "label": "Monday",
+            "value": "1"
+          },
+          {
+            "label": "Tuesday",
+            "value": "2"
+          },
+          {
+            "label": "Wednesday",
+            "value": "3"
+          },
+          {
+            "label": "Thursday",
+            "value": "4"
+          },
+          {
+            "label": "Friday",
+            "value": "5"
+          },
+          {
+            "label": "Saturday",
+            "value": "6"
+          }
+        ],
+        "defaultValue": "1",
+        "helpText": "Day of the week, in UTC, for the weekly modmail. The default is Monday.\nAfter you change the day or hour, use the subreddit menu item \"Generate mod digest now\" once. That sends a digest and confirms the new weekly time.",
+        "validationEndpoint": "/internal/settings/validate-day"
+      },
+      "digestHour": {
+        "type": "select",
+        "label": "Weekly digest hour (UTC)",
+        "options": [
+          {
+            "label": "00:00 UTC",
+            "value": "0"
+          },
+          {
+            "label": "01:00 UTC",
+            "value": "1"
+          },
+          {
+            "label": "02:00 UTC",
+            "value": "2"
+          },
+          {
+            "label": "03:00 UTC",
+            "value": "3"
+          },
+          {
+            "label": "04:00 UTC",
+            "value": "4"
+          },
+          {
+            "label": "05:00 UTC",
+            "value": "5"
+          },
+          {
+            "label": "06:00 UTC",
+            "value": "6"
+          },
+          {
+            "label": "07:00 UTC",
+            "value": "7"
+          },
+          {
+            "label": "08:00 UTC",
+            "value": "8"
+          },
+          {
+            "label": "09:00 UTC",
+            "value": "9"
+          },
+          {
+            "label": "10:00 UTC",
+            "value": "10"
+          },
+          {
+            "label": "11:00 UTC",
+            "value": "11"
+          },
+          {
+            "label": "12:00 UTC",
+            "value": "12"
+          },
+          {
+            "label": "13:00 UTC",
+            "value": "13"
+          },
+          {
+            "label": "14:00 UTC",
+            "value": "14"
+          },
+          {
+            "label": "15:00 UTC",
+            "value": "15"
+          },
+          {
+            "label": "16:00 UTC",
+            "value": "16"
+          },
+          {
+            "label": "17:00 UTC",
+            "value": "17"
+          },
+          {
+            "label": "18:00 UTC",
+            "value": "18"
+          },
+          {
+            "label": "19:00 UTC",
+            "value": "19"
+          },
+          {
+            "label": "20:00 UTC",
+            "value": "20"
+          },
+          {
+            "label": "21:00 UTC",
+            "value": "21"
+          },
+          {
+            "label": "22:00 UTC",
+            "value": "22"
+          },
+          {
+            "label": "23:00 UTC",
+            "value": "23"
+          }
+        ],
+        "defaultValue": "14",
+        "helpText": "Hour in UTC, from 00:00 to 23:00. The default is 14:00 UTC. This is not your local time zone.\nChanging the hour updates the weekly schedule. Run \"Generate mod digest now\" once if you also changed the day.",
+        "validationEndpoint": "/internal/settings/validate-hour"
+      },
+      "delivery": {
+        "type": "select",
+        "label": "Where to send the digest",
+        "options": [
+          {
+            "label": "Mod Discussion (mods only)",
+            "value": "discussion"
+          },
+          {
+            "label": "Modmail notification",
+            "value": "notification"
+          }
+        ],
+        "defaultValue": "discussion",
+        "helpText": "Mod Discussion keeps the digest in the mods-only discussion tab.\nNotification files it under Modmail notifications as well."
+      },
+      "anonymizeMods": {
+        "type": "boolean",
+        "label": "Hide individual moderator names",
+        "defaultValue": false,
+        "helpText": "When on, human moderators are shown as Mod A, Mod B, and so on. Those labels apply only to that message.\nAutoModerator and u/reddit stay named. Removed and banned accounts stay named, because moderators need them."
+      }
+    }
+  },
+  "permissions": {
+    "http": {
+      "enable": false,
+      "domains": []
+    },
+    "media": false,
+    "payments": false,
+    "realtime": false,
+    "redis": true,
+    "reddit": {
+      "enable": true,
+      "scope": "moderator"
+    }
+  },
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build"
+  }
+}
