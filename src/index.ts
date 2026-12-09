@@ -4,6 +4,7 @@ import {
   createServer,
   getServerPort,
   redis,
+  scheduler,
 } from '@devvit/web/server';
 import type { SettingsValidationRequest, SettingsValidationResponse, UiResponse } from '@devvit/web/shared';
 import type { MenuItemRequest } from '@devvit/web/shared';
@@ -11,9 +12,10 @@ import type { OnAppInstallRequest, OnAppUpgradeRequest, TriggerResponse } from '
 import type { TaskRequest, TaskResponse } from '@devvit/web/server';
 import { Hono } from 'hono';
 import { parseDay, parseHour } from './digest/settings.ts';
-import { KEYS } from './runtime/keys.ts';
+import { GENERATE_DIGEST_JOB, KEYS } from './runtime/keys.ts';
 import { acquireLock } from './runtime/lock.ts';
 import { runDigest } from './runtime/run.ts';
+import { readDigestSettings } from './runtime/settings.ts';
 import { ensureWeeklySchedule, requestScheduleUpdate } from './runtime/schedule.ts';
 
 const app = new Hono();
@@ -58,13 +60,37 @@ app.post('/internal/triggers/on-app-upgrade', async (c) => {
 app.post('/internal/menu/generate-digest', async (c) => {
   const request = await c.req.json<MenuItemRequest>();
   console.log(`Manual digest requested from ${request.location}`);
-  const result = await runDigest('manual');
-  return c.json<UiResponse>({
-    showToast: {
-      text: result.message,
-      appearance: result.ok ? 'success' : 'neutral',
-    },
-  });
+  const settings = await readDigestSettings();
+  const destination = settings.delivery === 'notification' ? 'modmail notifications' : 'Mod Discussions';
+  try {
+    // The menu request times out if it waits for the mod log and modmail send.
+    // Ack with a toast and build the digest on a one-off job.
+    await scheduler.runJob({
+      name: GENERATE_DIGEST_JOB,
+      runAt: new Date(Date.now() + 1500),
+      data: { source: 'menu' },
+    });
+    return c.json<UiResponse>({
+      showToast: {
+        text: `Digest is on its way to ${destination}`,
+        appearance: 'success',
+      },
+    });
+  } catch (error) {
+    console.error('Could not start a manual digest', error instanceof Error ? error.message : 'unknown');
+    return c.json<UiResponse>({
+      showToast: {
+        text: 'Could not start the digest. Try again in a minute.',
+        appearance: 'neutral',
+      },
+    });
+  }
+});
+
+app.post('/internal/scheduler/generate-digest', async (c) => {
+  await c.req.json<TaskRequest>();
+  await runDigest('manual');
+  return c.json<TaskResponse>({});
 });
 
 app.post('/internal/scheduler/weekly-digest', async (c) => {

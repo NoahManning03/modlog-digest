@@ -1,3 +1,4 @@
+import { actionLabel } from './labels.ts';
 import { canonicalName, isAutomatedModerator, modLabel } from './settings.ts';
 import {
   COMMENT_REMOVAL_TYPES,
@@ -12,6 +13,7 @@ import {
   type DigestInput,
   type DigestReport,
   type ModRow,
+  type RemovalReasonRef,
   type UserRow,
 } from './types.ts';
 
@@ -39,51 +41,6 @@ const GENERIC_DETAILS = new Set([
   'deleted',
   'confirm spam',
 ]);
-
-const ACTION_LABELS: Record<string, string> = {
-  banuser: 'Ban user',
-  unbanuser: 'Unban user',
-  removelink: 'Remove post',
-  spamlink: 'Remove post as spam',
-  approvelink: 'Approve post',
-  removecomment: 'Remove comment',
-  spamcomment: 'Remove comment as spam',
-  approvecomment: 'Approve comment',
-  addremovalreason: 'Add removal reason',
-  lock: 'Lock',
-  unlock: 'Unlock',
-  distinguish: 'Distinguish',
-  sticky: 'Sticky',
-  unsticky: 'Unsticky',
-  muteuser: 'Mute user',
-  unmuteuser: 'Unmute user',
-  ignorereports: 'Ignore reports',
-  unignorereports: 'Unignore reports',
-  editflair: 'Edit flair',
-  marknsfw: 'Mark NSFW',
-  spoiler: 'Mark spoiler',
-  unspoiler: 'Unmark spoiler',
-  addnote: 'Add mod note',
-  deletenote: 'Delete mod note',
-  addmoderator: 'Add moderator',
-  removemoderator: 'Remove moderator',
-  invitemoderator: 'Invite moderator',
-  editsettings: 'Edit settings',
-  createrule: 'Create rule',
-  editrule: 'Edit rule',
-  deleterule: 'Delete rule',
-  setsuggestedsort: 'Set suggested sort',
-  setpermissions: 'Set permissions',
-  dev_platform_app_installed: 'Install app',
-  dev_platform_app_enabled: 'Enable app',
-  dev_platform_app_disabled: 'Disable app',
-  dev_platform_app_uninstalled: 'Uninstall app',
-  dev_platform_app_changed: 'Change app',
-};
-
-export function actionLabel(type: string): string {
-  return ACTION_LABELS[type] ?? type;
-}
 
 export function windowFor(createdAt: Date, now: Date): WindowName | undefined {
   const age = now.getTime() - createdAt.getTime();
@@ -134,34 +91,72 @@ function looksLikeOpaqueId(value: string): boolean {
   return /^[0-9a-f-]{16,}$/iu.test(value);
 }
 
-/**
- * Removal reasons are not a reliable field on the removal itself.
- * When a mod picks a reason, Reddit usually writes a second log row,
- * type addremovalreason, whose details are the reason title and whose
- * description is the message sent to the user. Older or partial rows
- * sometimes put a short reason in the removal's own details. Generic
- * tokens such as "confirm_spam" are not rule names.
- */
-export function removalReasonText(action: DigestAction): string | undefined {
-  const details = meaningfulText(action.details);
-  const description = meaningfulText(action.description);
-  if (details && !looksLikeOpaqueId(details)) return clip(details, 80);
-  if (description) {
-    const line = firstLine(description);
-    if (line && !/^(hi|hello|hey)\b/iu.test(line)) return clip(line, 80);
+/** A token that is only digits. New saved responses log one of these, not the title. */
+function isBareNumber(value: string): boolean {
+  return /^\d+$/u.test(value);
+}
+
+function isIdToken(value: string): boolean {
+  return isBareNumber(value) || looksLikeOpaqueId(value);
+}
+
+function isGreeting(value: string): boolean {
+  return /^(hi|hello|hey)\b/iu.test(value);
+}
+
+/** True when the label is an unresolved id, not a title we found. */
+export function isUnresolvedReason(label: string): boolean {
+  return label.startsWith('Reason #');
+}
+
+function lookupRemovalTitle(token: string, catalog: readonly RemovalReasonRef[]): string | undefined {
+  const byId = catalog.find((reason) => reason.id === token);
+  const idTitle = byId?.title.trim();
+  if (idTitle) return idTitle;
+
+  // getSubredditRemovalReasons is ordered. A bare "1" is the first saved reason.
+  // Only short integers are positions; a long digit string is an id we could not match.
+  if (/^[1-9]\d{0,3}$/u.test(token)) {
+    const index = Number(token);
+    const byIndex = catalog[index - 1];
+    const indexTitle = byIndex?.title.trim();
+    if (indexTitle) return indexTitle;
   }
-  if (details) return clip(details, 80);
   return undefined;
 }
 
-function reasonOnRemoval(action: DigestAction): string | undefined {
+/**
+ * Removal reasons are often a second log row (`addremovalreason`).
+ * Older rows put the title in `details`. New saved responses (the Removals
+ * category) put a numeric id or 1-based list index there instead. That token
+ * is resolved against the community's removal-reason list. A bare number is
+ * never shown; an id that does not match becomes `Reason #<id>`.
+ */
+export function removalReasonText(
+  action: DigestAction,
+  catalog: readonly RemovalReasonRef[] = [],
+): string | undefined {
   const details = meaningfulText(action.details);
-  if (details && !looksLikeOpaqueId(details)) return clip(details, 80);
   const description = meaningfulText(action.description);
-  if (!description) return undefined;
-  const line = firstLine(description);
-  if (!line || line.length > 80 || /^(hi|hello|hey)\b/iu.test(line)) return undefined;
-  return line;
+  const descriptionLine = description ? firstLine(description) : '';
+
+  if (details) {
+    const fromDetails = lookupRemovalTitle(details, catalog);
+    if (fromDetails) return clip(fromDetails, 80);
+  }
+  if (descriptionLine) {
+    const fromDescription = lookupRemovalTitle(descriptionLine, catalog);
+    if (fromDescription) return clip(fromDescription, 80);
+  }
+
+  if (details && !isIdToken(details) && !isGreeting(details)) return clip(details, 80);
+  if (descriptionLine && !isIdToken(descriptionLine) && !isGreeting(descriptionLine)) {
+    return clip(descriptionLine, 80);
+  }
+
+  const idToken = [details, descriptionLine].find((value): value is string => typeof value === 'string' && isIdToken(value));
+  if (idToken) return `Reason #${idToken}`;
+  return undefined;
 }
 
 function fallbackReason(action: DigestAction): string {
@@ -177,11 +172,14 @@ function fallbackReason(action: DigestAction): string {
   return NO_REASON;
 }
 
-function indexReasons(actions: DigestAction[]): Map<string, ReasonCandidate[]> {
+function indexReasons(
+  actions: DigestAction[],
+  catalog: readonly RemovalReasonRef[],
+): Map<string, ReasonCandidate[]> {
   const index = new Map<string, ReasonCandidate[]>();
   for (const action of actions) {
     if (action.type !== 'addremovalreason' || !action.targetId) continue;
-    const label = removalReasonText(action);
+    const label = removalReasonText(action, catalog);
     if (!label) continue;
     const list = index.get(action.targetId) ?? [];
     list.push({
@@ -216,6 +214,12 @@ function takeLinkedReason(action: DigestAction, index: Map<string, ReasonCandida
   if (!best) return undefined;
   best.used = true;
   return best.label;
+}
+
+function chooseReason(own: string | undefined, linked: string | undefined, action: DigestAction): string {
+  if (own && !isUnresolvedReason(own)) return own;
+  if (linked && !isUnresolvedReason(linked)) return linked;
+  return own ?? linked ?? fallbackReason(action);
 }
 
 function toModRows(map: Map<string, Totals>, anonymize: boolean, automated: boolean): ModRow[] {
@@ -256,22 +260,27 @@ export function buildDigest(input: DigestInput): DigestReport {
   let removalsWithReason = 0;
   let removalCount = 0;
 
-  const reasonIndex = indexReasons(inWindow.map((entry) => entry.action));
+  const catalog = input.removalReasons ?? [];
+  const appAccounts = input.appAccounts ?? [];
+  const reasonIndex = indexReasons(
+    inWindow.map((entry) => entry.action),
+    catalog,
+  );
   const removals = inWindow
     .filter((entry) => REMOVAL_TYPES.has(entry.action.type))
     .sort((a, b) => a.action.createdAt.getTime() - b.action.createdAt.getTime());
   const removalReasons = new Map<string, string>();
   for (const entry of removals) {
-    const own = reasonOnRemoval(entry.action);
+    const own = removalReasonText(entry.action, catalog);
     const linked = takeLinkedReason(entry.action, reasonIndex);
-    removalReasons.set(entry.action.id, own ?? linked ?? fallbackReason(entry.action));
+    removalReasons.set(entry.action.id, chooseReason(own, linked, entry.action));
   }
 
   for (const entry of inWindow) {
     const { action, window } = entry;
     bump(actionTotals, actionLabel(action.type), window);
     const modName = canonicalName(action.moderatorName) || 'unknown';
-    if (isAutomatedModerator(modName)) bump(automatedTotals, modName, window);
+    if (isAutomatedModerator(modName, appAccounts)) bump(automatedTotals, modName, window);
     else bump(humanTotals, modName, window);
 
     if (!REMOVAL_TYPES.has(action.type)) {

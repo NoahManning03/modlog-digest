@@ -31,6 +31,12 @@ export type ModmailSnapshot = {
   unreadInProgress: number | null;
 };
 
+/** One saved removal reason, in the order Reddit returns them. */
+export type RemovalReasonRef = {
+  id: string;
+  title: string;
+};
+
 export type DigestInput = {
   subredditName: string;
   now: Date;
@@ -40,6 +46,13 @@ export type DigestInput = {
   modlogScanned: number;
   modqueue: QueueSnapshot;
   modmail: ModmailSnapshot;
+  /**
+   * Saved removal reasons from getSubredditRemovalReasons, in list order.
+   * New-style reasons show up in the mod log as an id or a 1-based index.
+   */
+  removalReasons?: readonly RemovalReasonRef[];
+  /** App-account usernames to list with automated accounts, besides the built-in ones. */
+  appAccounts?: readonly string[];
 };
 
 export type CountRow = {

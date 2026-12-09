@@ -27,6 +27,9 @@
       },
       "apply-schedule": {
         "endpoint": "/internal/scheduler/apply-schedule"
+      },
+      "generate-digest": {
+        "endpoint": "/internal/scheduler/generate-digest"
       }
     }
   },
@@ -194,7 +197,7 @@
         "type": "boolean",
         "label": "Hide individual moderator names",
         "defaultValue": false,
-        "helpText": "When on, human moderators are shown as Mod A, Mod B, and so on. Those labels apply only to that message.\nAutoModerator and u/reddit stay named. Removed and banned accounts stay named, because moderators need them."
+        "helpText": "When on, human moderators are shown as Mod A, Mod B, and so on. Those labels apply only to that message.\nAutoModerator, u/reddit, u/devvit-dev-bot, and this app's account stay named. Removed and banned accounts stay named, because moderators need them."
       }
     }
   },

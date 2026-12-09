@@ -50,9 +50,24 @@ export function canonicalName(name: string): string {
   return name.trim().replace(/^u\//i, '');
 }
 
-export function isAutomatedModerator(name: string): boolean {
+const PLATFORM_ACCOUNTS = new Set([
+  'automoderator',
+  'automod',
+  'reddit',
+  'devvit-dev-bot',
+  'modlog-digest',
+]);
+
+/**
+ * Platform accounts, this app, and any other app usernames passed in.
+ * `appAccounts` is how a renamed or additional app account is grouped with
+ * AutoModerator instead of the human moderator list.
+ */
+export function isAutomatedModerator(name: string, appAccounts: readonly string[] = []): boolean {
   const normalized = canonicalName(name).toLowerCase();
-  return normalized === 'automoderator' || normalized === 'automod' || normalized === 'reddit';
+  if (!normalized) return false;
+  if (PLATFORM_ACCOUNTS.has(normalized) || normalized.startsWith('devvit-')) return true;
+  return appAccounts.some((account) => canonicalName(account).toLowerCase() === normalized);
 }
 
 /** 0 -> Mod A, 25 -> Mod Z, 26 -> Mod AA. */

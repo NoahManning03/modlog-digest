@@ -10,14 +10,14 @@ Each digest covers the last 7 days and compares those totals with the 7 days bef
 
 - Action counts by type, such as removals, approvals, and bans
 - Post removals and comment removals, grouped by removal reason when the mod log has one
-- How many actions each human moderator took, with AutoModerator and u/reddit listed separately
+- How many actions each human moderator took, with AutoModerator, u/reddit, and app accounts listed separately
 - Accounts with the most removals, and accounts with the most bans
 - How many items are in the mod queue, and how long the oldest fetched item has been waiting
 - How many conversations are in modmail's New folder, plus unread counts when Reddit returns them
 
 The message is shortened if it would be too long for modmail. The app does not post in the community and does not message ordinary members.
 
-Moderators can also open the community menu and choose **Generate mod digest now**.
+Moderators can also open the community menu and choose **Generate mod digest now**. Reddit shows a confirmation toast immediately. The digest itself arrives in modmail a moment later.
 
 ## Permissions
 
@@ -36,7 +36,7 @@ The app does not submit posts or comments as a redditor.
 
 Nothing leaves Reddit. The digest is built on Reddit's servers and written to that community's modmail. Redis stores only the schedule id, the cron string, the last run time, whether that run succeeded, and a short-lived lock. It does not store the digest, the mod log, or lists of usernames.
 
-Moderator names can be hidden with a setting. Removed and banned account names stay visible, because moderators need them. AutoModerator and u/reddit stay named either way.
+Moderator names can be hidden with a setting. Removed and banned account names stay visible, because moderators need them. AutoModerator, u/reddit, u/devvit-dev-bot, and app accounts such as this app stay named either way.
 
 See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
@@ -61,7 +61,9 @@ Updating the app refreshes the schedule. It does not send an extra digest.
 
 ## Removal reasons and modmail counts
 
-Removal reasons are often missing. When a moderator picks a reason, Reddit usually adds a second log entry (`addremovalreason`) whose details are the reason title. The removal entry itself is often blank, or it only says something generic such as `confirm_spam`. The digest links a reason to a removal when they refer to the same post or comment and happen within two hours. If it cannot find one, it says **No reason recorded**. Spam removals without a rule are grouped as **Marked as spam**.
+Removal reasons are often missing. When a moderator picks a reason, Reddit usually adds a second log entry (`addremovalreason`). Older rows put the title in `details`. New saved responses (the Removals category) put a numeric id or a 1-based position in that list instead. The digest loads the community's removal reasons with `getSubredditRemovalReasons` and matches the id first, then the list position, so "Test rule: off-topic" stays the title. An id that cannot be matched is shown as **Reason #id**, never as a bare number. The removal entry itself is often blank, or it only says something generic such as `confirm_spam`. The digest links a reason to a removal when they refer to the same post or comment and happen within two hours. If it cannot find one, it says **No reason recorded**. Spam removals without a rule are grouped as **Marked as spam**.
+
+Action types are shown with readable names (`acceptmoderatorinvite` becomes "Accept mod invite"). An action type the app has not mapped is split into words and capitalized.
 
 The New-folder count is this community's shared unanswered modmail, as far as the conversations API allows. The separate unread numbers come from `getUnreadCount()`, which does not take a community filter and is answered for the app account. They can differ from the unread badge each moderator sees. Both lines are labeled in the digest. If either call fails, the digest still sends and says that part was unavailable.
 

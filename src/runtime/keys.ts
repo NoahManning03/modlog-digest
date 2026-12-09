@@ -1,5 +1,6 @@
 export const WEEKLY_JOB = 'weekly-digest';
 export const APPLY_SCHEDULE_JOB = 'apply-schedule';
+export const GENERATE_DIGEST_JOB = 'generate-digest';
 
 export const KEYS = {
   jobId: 'digest:jobId',
