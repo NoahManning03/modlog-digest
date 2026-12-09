@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "modlog-digest",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "license": "BSD-3-Clause",
   "type": "module",
   "description": "Weekly mod-log digest for Reddit moderators. Sends a summary to modmail.",
@@ -29,5 +29,9 @@
     "@types/node": "^24.13.3",
     "typescript": "6.0.3",
     "vite": "8.4.2"
+  },
+  "allowScripts": {
+    "esbuild@0.25.9": true,
+    "protobufjs@7.6.5": true
   }
 }
