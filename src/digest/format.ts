@@ -76,7 +76,7 @@ function render(report: DigestReport, limits: DisplayLimits, shortened: boolean)
   } else {
     lines.push(
       '',
-      `A removal reason was found for ${report.removalsWithReason} of ${report.removalCount} removals this week. Reddit usually stores the rule on a separate "add removal reason" log entry, and only when a moderator selects one. Otherwise the row is grouped as ${inline(NO_REASON)} or ${inline(SPAM_REASON)}.`,
+      `A removal reason was found for ${report.removalsWithReason} of ${report.removalCount} removals this week. Saved removal reasons are matched by id or by their place in this community's removal-reason list. An id that cannot be matched is shown as Reason #id. Otherwise the row is grouped as ${inline(NO_REASON)} or ${inline(SPAM_REASON)}.`,
     );
     lines.push('', 'Posts by reason:');
     lines.push(...reasonLines(report.postReasons, limits.reasons));
@@ -101,7 +101,7 @@ function render(report: DigestReport, limits: DisplayLimits, shortened: boolean)
   }
   lines.push('', 'Automated and platform accounts are listed separately and are not anonymized:');
   if (report.automatedMods.length === 0) {
-    lines.push('No AutoModerator or u/reddit actions in the last 14 days.');
+    lines.push('No AutoModerator, app, or platform actions in the last 14 days.');
   } else {
     for (const row of report.automatedMods) lines.push(modLine(row));
   }

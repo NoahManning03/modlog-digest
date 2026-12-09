@@ -2,7 +2,8 @@ import { context, reddit, redis } from '@devvit/web/server';
 import { buildDigest } from '../digest/aggregate.ts';
 import { digestSubject, formatDigest } from '../digest/format.ts';
 import { WINDOW_MS } from '../digest/types.ts';
-import { collectModlog, collectModmail, collectQueue } from './collect.ts';
+import { currentAppAccounts } from './accounts.ts';
+import { collectModlog, collectModmail, collectQueue, collectRemovalReasons } from './collect.ts';
 import { KEYS } from './keys.ts';
 import { ensureWeeklySchedule } from './schedule.ts';
 import { readDigestSettings } from './settings.ts';
@@ -43,10 +44,11 @@ export async function runDigest(reason: 'install' | 'schedule' | 'manual'): Prom
   const now = new Date();
   const settings = await readDigestSettings();
   try {
-    const [modlog, modqueue, modmail] = await Promise.all([
+    const [modlog, modqueue, modmail, removalReasons] = await Promise.all([
       collectModlog(subredditName, new Date(now.getTime() - WINDOW_MS * 2)),
       collectQueue(subredditName),
       collectModmail(subredditName),
+      collectRemovalReasons(subredditName),
     ]);
     const report = buildDigest({
       subredditName,
@@ -57,6 +59,8 @@ export async function runDigest(reason: 'install' | 'schedule' | 'manual'): Prom
       modlogScanned: modlog.actions.length,
       modqueue,
       modmail,
+      removalReasons,
+      appAccounts: currentAppAccounts(),
     });
     const subject = digestSubject(subredditName, now);
     const bodyMarkdown = formatDigest(report);

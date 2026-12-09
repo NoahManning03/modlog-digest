@@ -11,6 +11,7 @@ Only moderators of a community where the app is installed can open its menu or c
 While building a digest, the app reads, from Reddit, for that community only:
 
 - the moderation log for the last 14 days
+- the community's saved removal-reason titles, so a numeric id in the log can be shown as that title
 - the current mod queue
 - modmail conversations in the shared New folder, plus the unread counts Reddit returns to the app account
 

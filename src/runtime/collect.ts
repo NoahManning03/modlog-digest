@@ -1,11 +1,69 @@
 import { reddit } from '@devvit/web/server';
 import { toDigestAction } from '../digest/map.ts';
-import type { DigestAction, ModmailSnapshot, QueueSnapshot } from '../digest/types.ts';
+import type { DigestAction, ModmailSnapshot, QueueSnapshot, RemovalReasonRef } from '../digest/types.ts';
 
 const MAX_MODLOG_ACTIONS = 2500;
 const MAX_MODQUEUE_ITEMS = 300;
 const MAX_MODMAIL_PAGES = 4;
 const MODMAIL_PAGE_SIZE = 100;
+const MAX_ROW_LOGS = 40;
+
+type LoggableTarget = {
+  id?: string | undefined;
+  author?: string | undefined;
+  body?: string | undefined;
+  permalink?: string | undefined;
+  title?: string | undefined;
+};
+
+type LoggableRow = {
+  type: string;
+  details?: string | undefined;
+  description?: string | undefined;
+  target?: LoggableTarget | undefined;
+};
+
+function isBareNumber(value: string | undefined): boolean {
+  return typeof value === 'string' && /^\d+$/u.test(value.trim());
+}
+
+function targetKind(id: string | undefined): 'post' | 'comment' | 'other' | null {
+  if (!id) return null;
+  if (id.startsWith('t3_')) return 'post';
+  if (id.startsWith('t1_')) return 'comment';
+  return 'other';
+}
+
+/**
+ * New saved responses put an id or list index in details/description, not the title.
+ * Log that shape (not author, body, permalink, or post title) so `devvit logs` can confirm it.
+ */
+function logModlogRow(action: LoggableRow, logged: { count: number }): void {
+  const numeric = isBareNumber(action.details) || isBareNumber(action.description);
+  if (action.type !== 'addremovalreason' && !numeric) return;
+  if (logged.count >= MAX_ROW_LOGS) {
+    if (logged.count === MAX_ROW_LOGS) {
+      console.log('modlog row log capped', JSON.stringify({ cap: MAX_ROW_LOGS }));
+    }
+    logged.count += 1;
+    return;
+  }
+  logged.count += 1;
+  const description = action.description ?? '';
+  const target = action.target;
+  console.log(
+    'modlog row',
+    JSON.stringify({
+      type: action.type,
+      details: action.details ?? null,
+      descriptionSameAsDetails: description === (action.details ?? ''),
+      descriptionLength: description.length,
+      descriptionPrefix: description.length > 160 ? `${description.slice(0, 160)}…` : description || null,
+      targetKind: targetKind(target?.id),
+      targetFieldNames: target ? Object.keys(target).sort() : [],
+    }),
+  );
+}
 
 export type ModlogCollection = {
   actions: DigestAction[];
@@ -23,16 +81,40 @@ export async function collectModlog(subredditName: string, since: Date): Promise
     pageSize: 100,
   });
   const actions: DigestAction[] = [];
+  const logged = { count: 0 };
   for await (const action of listing) {
     if (action.createdAt.getTime() < since.getTime()) {
       return { actions, truncated: false };
     }
+    logModlogRow(action, logged);
     actions.push(toDigestAction(action));
     if (actions.length >= MAX_MODLOG_ACTIONS) {
       return { actions, truncated: true };
     }
   }
   return { actions, truncated: false };
+}
+
+/** Ordered saved removal reasons. Titles are logged; the message body is not. */
+export async function collectRemovalReasons(subredditName: string): Promise<RemovalReasonRef[]> {
+  try {
+    const reasons = await reddit.getSubredditRemovalReasons(subredditName);
+    const catalog = reasons.map((reason) => ({ id: reason.id, title: reason.title }));
+    console.log(
+      'removal reason catalog',
+      JSON.stringify(
+        catalog.map((reason, index) => ({
+          index: index + 1,
+          id: reason.id,
+          title: reason.title,
+        })),
+      ),
+    );
+    return catalog;
+  } catch (error) {
+    console.error('Removal reasons fetch failed', error instanceof Error ? error.message : 'unknown');
+    return [];
+  }
 }
 
 export async function collectQueue(subredditName: string): Promise<QueueSnapshot> {

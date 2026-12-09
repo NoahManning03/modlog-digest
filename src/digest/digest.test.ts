@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildDigest } from './aggregate.ts';
 import { digestSubject, formatDigest } from './format.ts';
+import { actionLabel, humanizeActionType } from './labels.ts';
 import { toDigestAction } from './map.ts';
 import { isAutomatedModerator, modLabel, parseDay, parseHour, weeklyCron } from './settings.ts';
 import { NO_REASON, SPAM_REASON, type DigestAction, type DigestInput } from './types.ts';
@@ -78,7 +79,51 @@ describe('schedule settings', () => {
     assert.equal(modLabel(26), 'Mod AA');
     assert.equal(isAutomatedModerator('u/AutoModerator'), true);
     assert.equal(isAutomatedModerator('reddit'), true);
+    assert.equal(isAutomatedModerator('u/devvit-dev-bot'), true);
+    assert.equal(isAutomatedModerator('modlog-digest'), true);
+    assert.equal(isAutomatedModerator('u/other-app', ['Other-App']), true);
     assert.equal(isAutomatedModerator('alice'), false);
+    assert.equal(isAutomatedModerator('alice', ['modlog-digest']), false);
+  });
+});
+
+describe('action labels', () => {
+  it('humanizes raw mod-log action names', () => {
+    assert.equal(actionLabel('acceptmoderatorinvite'), 'Accept mod invite');
+    assert.equal(actionLabel('wikirevise'), 'Wiki edit');
+    assert.equal(actionLabel('edit_saved_response'), 'Saved response change');
+    assert.equal(actionLabel('removelink'), 'Remove post');
+    assert.equal(actionLabel('some_new_action'), 'Some New Action');
+    assert.equal(humanizeActionType('editSavedResponse'), 'Edit Saved Response');
+    assert.equal(humanizeActionType('set_nsfw_flag'), 'Set NSFW Flag');
+
+    const report = buildDigest(
+      input([
+        action({
+          id: 'invite',
+          type: 'acceptmoderatorinvite',
+          moderatorName: 'alice',
+          createdAt: hoursAgo(1),
+        }),
+        action({
+          id: 'wiki',
+          type: 'wikirevise',
+          moderatorName: 'alice',
+          createdAt: hoursAgo(1),
+        }),
+        action({
+          id: 'saved',
+          type: 'edit_saved_response',
+          moderatorName: 'alice',
+          createdAt: hoursAgo(1),
+        }),
+      ]),
+    );
+    const labels = report.actions.map((row) => row.label);
+    assert.deepEqual(labels, ['Accept mod invite', 'Saved response change', 'Wiki edit']);
+    assert.equal(labels.includes('acceptmoderatorinvite'), false);
+    assert.equal(labels.includes('wikirevise'), false);
+    assert.equal(labels.includes('edit_saved_response'), false);
   });
 });
 
@@ -291,6 +336,190 @@ describe('buildDigest', () => {
     );
     assert.equal(report.commentReasons[0]?.label, 'Off-topic photo');
     assert.equal(report.removalsWithReason, 1);
+  });
+
+  it('resolves a numeric saved-response id to the removal reason title', () => {
+    const report = buildDigest(
+      input(
+        [
+          action({
+            id: 'remove',
+            type: 'removelink',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_rule',
+            targetAuthor: 'someone',
+          }),
+          action({
+            id: 'reason',
+            type: 'addremovalreason',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_rule',
+            details: '1',
+            description: 'Please read the rules before posting again.',
+          }),
+        ],
+        {
+          removalReasons: [{ id: 'abc123', title: 'Test rule: off-topic' }],
+        },
+      ),
+    );
+    assert.equal(report.postReasons[0]?.label, 'Test rule: off-topic');
+    assert.equal(report.removalsWithReason, 1);
+    const text = formatDigest(report);
+    assert.match(text, /Test rule: off-topic/);
+    assert.equal(text.includes('`1`'), false);
+  });
+
+  it('uses a later list position when the token is not a reason id', () => {
+    const report = buildDigest(
+      input(
+        [
+          action({
+            id: 'remove',
+            type: 'removelink',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_second',
+            targetAuthor: 'someone',
+          }),
+          action({
+            id: 'reason',
+            type: 'addremovalreason',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_second',
+            details: '2',
+            description: '2',
+          }),
+        ],
+        {
+          removalReasons: [
+            { id: 'aaa', title: 'First rule' },
+            { id: 'bbb', title: 'Second rule' },
+          ],
+        },
+      ),
+    );
+    assert.equal(report.postReasons[0]?.label, 'Second rule');
+  });
+
+  it('matches a removal-reason id before the list position', () => {
+    const report = buildDigest(
+      input(
+        [
+          action({
+            id: 'remove',
+            type: 'removelink',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_id',
+            targetAuthor: 'someone',
+          }),
+          action({
+            id: 'reason',
+            type: 'addremovalreason',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_id',
+            details: '1',
+            description: '1',
+          }),
+        ],
+        {
+          removalReasons: [
+            { id: 'aaa', title: 'First in the list' },
+            { id: '1', title: 'Matched by id' },
+          ],
+        },
+      ),
+    );
+    assert.equal(report.postReasons[0]?.label, 'Matched by id');
+  });
+
+  it('never shows an unresolved reason id as a bare number', () => {
+    const report = buildDigest(
+      input([
+        action({
+          id: 'remove',
+          type: 'removelink',
+          moderatorName: 'alice',
+          createdAt: hoursAgo(1),
+          targetId: 't3_num',
+          targetAuthor: 'someone',
+        }),
+        action({
+          id: 'reason',
+          type: 'addremovalreason',
+          moderatorName: 'alice',
+          createdAt: hoursAgo(1),
+          targetId: 't3_num',
+          details: '1',
+          description: '1',
+        }),
+      ]),
+    );
+    assert.equal(report.postReasons[0]?.label, 'Reason #1');
+    const text = formatDigest(report);
+    assert.match(text, /Reason #1/);
+    assert.equal(text.includes('`1`'), false);
+  });
+
+  it('groups devvit-dev-bot and app accounts with automated moderators', () => {
+    const report = buildDigest(
+      input(
+        [
+          action({
+            id: 'human',
+            type: 'lock',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+          }),
+          action({
+            id: 'bot',
+            type: 'removelink',
+            moderatorName: 'u/devvit-dev-bot',
+            createdAt: hoursAgo(1),
+            targetId: 't3_bot',
+            targetAuthor: 'someone',
+          }),
+          action({
+            id: 'app',
+            type: 'approvelink',
+            moderatorName: 'modlog-digest',
+            createdAt: hoursAgo(2),
+            targetId: 't3_app',
+          }),
+          action({
+            id: 'other',
+            type: 'sticky',
+            moderatorName: 'other-app',
+            createdAt: hoursAgo(3),
+          }),
+          action({
+            id: 'helper',
+            type: 'unlock',
+            moderatorName: 'devvit-helper',
+            createdAt: hoursAgo(4),
+          }),
+        ],
+        { appAccounts: ['other-app'], anonymizeMods: true },
+      ),
+    );
+    assert.deepEqual(
+      report.humanMods.map((row) => row.label),
+      ['Mod A'],
+    );
+    assert.deepEqual(
+      report.automatedMods.map((row) => row.label),
+      ['devvit-dev-bot', 'devvit-helper', 'modlog-digest', 'other-app'],
+    );
+    const text = formatDigest(report);
+    assert.equal(text.includes('u/alice'), false);
+    assert.match(text, /devvit-dev-bot/);
+    assert.match(text, /modlog-digest/);
+    assert.match(text, /other-app/);
   });
 });
 
