@@ -11,7 +11,7 @@ import type { MenuItemRequest } from '@devvit/web/shared';
 import type { OnAppInstallRequest, OnAppUpgradeRequest, TriggerResponse } from '@devvit/web/shared';
 import type { TaskRequest, TaskResponse } from '@devvit/web/server';
 import { Hono } from 'hono';
-import { parseDay, parseHour } from './digest/settings.ts';
+import { validateDigestDay, validateDigestHour } from './digest/settings.ts';
 import { GENERATE_DIGEST_JOB, KEYS } from './runtime/keys.ts';
 import { acquireLock } from './runtime/lock.ts';
 import { runDigest } from './runtime/run.ts';
@@ -110,13 +110,13 @@ app.post('/internal/scheduler/apply-schedule', async (c) => {
 });
 
 app.post('/internal/settings/validate-day', async (c) => {
-  const { value } = await c.req.json<SettingsValidationRequest<string>>();
-  const day = parseDay(value);
-  if (day === undefined) {
-    return c.json<SettingsValidationResponse>({ success: false, error: 'Choose a day of the week.' });
+  const { value } = await c.req.json<SettingsValidationRequest<string | string[]>>();
+  const parsed = validateDigestDay(value);
+  if ('error' in parsed) {
+    return c.json<SettingsValidationResponse>({ success: false, error: parsed.error });
   }
   try {
-    await requestScheduleUpdate({ day });
+    await requestScheduleUpdate({ day: parsed.day });
   } catch (error) {
     console.error('Could not apply the new digest day yet', error instanceof Error ? error.message : 'unknown');
   }
@@ -124,13 +124,13 @@ app.post('/internal/settings/validate-day', async (c) => {
 });
 
 app.post('/internal/settings/validate-hour', async (c) => {
-  const { value } = await c.req.json<SettingsValidationRequest<string>>();
-  const hour = parseHour(value);
-  if (hour === undefined) {
-    return c.json<SettingsValidationResponse>({ success: false, error: 'Choose an hour from 0 to 23 UTC.' });
+  const { value } = await c.req.json<SettingsValidationRequest<string | string[]>>();
+  const parsed = validateDigestHour(value);
+  if ('error' in parsed) {
+    return c.json<SettingsValidationResponse>({ success: false, error: parsed.error });
   }
   try {
-    await requestScheduleUpdate({ hour });
+    await requestScheduleUpdate({ hour: parsed.hour });
   } catch (error) {
     console.error('Could not apply the new digest hour yet', error instanceof Error ? error.message : 'unknown');
   }

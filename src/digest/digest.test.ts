@@ -4,7 +4,21 @@ import { buildDigest } from './aggregate.ts';
 import { digestSubject, formatDigest } from './format.ts';
 import { actionLabel, humanizeActionType } from './labels.ts';
 import { toDigestAction } from './map.ts';
-import { isAutomatedModerator, modLabel, parseDay, parseHour, weeklyCron } from './settings.ts';
+import {
+  DEFAULT_DIGEST_DAY,
+  DEFAULT_DIGEST_HOUR,
+  DIGEST_DAY_ERROR,
+  DIGEST_HOUR_ERROR,
+  digestSettingsFromStored,
+  isAutomatedModerator,
+  modLabel,
+  parseDay,
+  parseDelivery,
+  parseHour,
+  validateDigestDay,
+  validateDigestHour,
+  weeklyCron,
+} from './settings.ts';
 import { NO_REASON, SPAM_REASON, type DigestAction, type DigestInput } from './types.ts';
 
 const NOW = new Date('2026-12-08T14:00:00.000Z');
@@ -71,6 +85,72 @@ describe('schedule settings', () => {
     assert.equal(parseHour(14), 14);
     assert.equal(parseDay('7'), undefined);
     assert.equal(parseHour('24'), undefined);
+  });
+
+  it('accepts the Monday and 00:00 UTC selections Devvit sends as one-element arrays', () => {
+    assert.deepEqual(validateDigestDay(['1']), { day: 1 });
+    assert.deepEqual(validateDigestHour(['0']), { hour: 0 });
+    assert.equal(parseDay(['1']), 1);
+    assert.equal(parseHour(['0']), 0);
+    assert.equal(parseDay([1]), 1);
+    assert.equal(parseHour([0]), 0);
+    assert.equal(parseDay('1'), 1);
+    assert.equal(parseHour('0'), 0);
+    assert.equal(parseHour(0), 0);
+    assert.equal(parseDelivery(['notification']), 'notification');
+    assert.equal(parseDelivery('notification'), 'notification');
+    assert.equal(parseDelivery(['discussion']), 'discussion');
+  });
+
+  it('still rejects a day or hour that is not a real choice', () => {
+    assert.deepEqual(validateDigestDay(['7']), { error: DIGEST_DAY_ERROR });
+    assert.deepEqual(validateDigestDay('7'), { error: 'Choose a day of the week.' });
+    assert.deepEqual(validateDigestDay([]), { error: DIGEST_DAY_ERROR });
+    assert.deepEqual(validateDigestDay(['1', '2']), { error: DIGEST_DAY_ERROR });
+    assert.deepEqual(validateDigestDay('Monday'), { error: DIGEST_DAY_ERROR });
+    assert.deepEqual(validateDigestDay(undefined), { error: DIGEST_DAY_ERROR });
+    assert.deepEqual(validateDigestHour(['24']), { error: DIGEST_HOUR_ERROR });
+    assert.deepEqual(validateDigestHour('24'), { error: 'Choose an hour from 0 to 23 UTC.' });
+    assert.deepEqual(validateDigestHour([]), { error: DIGEST_HOUR_ERROR });
+    assert.deepEqual(validateDigestHour([-1]), { error: DIGEST_HOUR_ERROR });
+    assert.deepEqual(validateDigestHour('00:00 UTC'), { error: DIGEST_HOUR_ERROR });
+    assert.equal(parseDay(['7']), undefined);
+    assert.equal(parseHour(['24']), undefined);
+  });
+
+  it('reads saved select arrays as the chosen day, hour, and delivery', () => {
+    assert.deepEqual(
+      digestSettingsFromStored({
+        day: ['5'],
+        hour: ['0'],
+        delivery: ['notification'],
+        anonymizeMods: false,
+      }),
+      { day: 5, hour: 0, delivery: 'notification', anonymizeMods: false },
+    );
+    assert.deepEqual(
+      digestSettingsFromStored({
+        day: '3',
+        hour: 9,
+        delivery: 'discussion',
+        anonymizeMods: true,
+      }),
+      { day: 3, hour: 9, delivery: 'discussion', anonymizeMods: true },
+    );
+    assert.deepEqual(
+      digestSettingsFromStored({
+        day: [],
+        hour: ['24'],
+        delivery: [],
+        anonymizeMods: undefined,
+      }),
+      {
+        day: DEFAULT_DIGEST_DAY,
+        hour: DEFAULT_DIGEST_HOUR,
+        delivery: 'discussion',
+        anonymizeMods: false,
+      },
+    );
   });
 
   it('labels anonymized mods in spreadsheet order', () => {

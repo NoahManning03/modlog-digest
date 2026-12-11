@@ -9,10 +9,23 @@ export function dayName(day: number): string {
   return DAY_NAMES[day] ?? 'Monday';
 }
 
+/**
+ * A Devvit select value is `string[]` (`ValidatedSelectField`, and
+ * `flattenFormFieldValue` returns `selectionValue.values`). The settings
+ * bridge also wraps a devvit.json default into a one-element array before
+ * validation. A plain string or number is still accepted. An empty array,
+ * or more than one choice, is not a single selection.
+ */
+function selectScalar(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.length === 1 ? value[0] : undefined;
+}
+
 function parseInteger(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isInteger(value)) return value;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
+  const scalar = selectScalar(value);
+  if (typeof scalar === 'number' && Number.isInteger(scalar)) return scalar;
+  if (typeof scalar === 'string' && scalar.trim() !== '') {
+    const parsed = Number(scalar);
     if (Number.isInteger(parsed)) return parsed;
   }
   return undefined;
@@ -30,8 +43,23 @@ export function parseHour(value: unknown): number | undefined {
   return hour;
 }
 
+export const DIGEST_DAY_ERROR = 'Choose a day of the week.';
+export const DIGEST_HOUR_ERROR = 'Choose an hour from 0 to 23 UTC.';
+
+export function validateDigestDay(value: unknown): { day: number } | { error: string } {
+  const day = parseDay(value);
+  if (day === undefined) return { error: DIGEST_DAY_ERROR };
+  return { day };
+}
+
+export function validateDigestHour(value: unknown): { hour: number } | { error: string } {
+  const hour = parseHour(value);
+  if (hour === undefined) return { error: DIGEST_HOUR_ERROR };
+  return { hour };
+}
+
 export function parseDelivery(value: unknown): DeliveryMode {
-  return value === 'notification' ? 'notification' : 'discussion';
+  return selectScalar(value) === 'notification' ? 'notification' : 'discussion';
 }
 
 export function parseBoolean(value: unknown, fallback: boolean): boolean {
@@ -39,6 +67,28 @@ export function parseBoolean(value: unknown, fallback: boolean): boolean {
   if (value === 'true') return true;
   if (value === 'false') return false;
   return fallback;
+}
+
+export type DigestSettings = {
+  day: number;
+  hour: number;
+  delivery: DeliveryMode;
+  anonymizeMods: boolean;
+};
+
+/** Apply the same parsing readDigestSettings uses for values returned by settings.get. */
+export function digestSettingsFromStored(stored: {
+  day: unknown;
+  hour: unknown;
+  delivery: unknown;
+  anonymizeMods: unknown;
+}): DigestSettings {
+  return {
+    day: parseDay(stored.day) ?? DEFAULT_DIGEST_DAY,
+    hour: parseHour(stored.hour) ?? DEFAULT_DIGEST_HOUR,
+    delivery: parseDelivery(stored.delivery),
+    anonymizeMods: parseBoolean(stored.anonymizeMods, false),
+  };
 }
 
 /** UNIX cron: minute hour day-of-month month day-of-week. Sunday is 0. */
