@@ -1,20 +1,7 @@
 import { settings } from '@devvit/web/server';
-import {
-  DEFAULT_DIGEST_DAY,
-  DEFAULT_DIGEST_HOUR,
-  parseBoolean,
-  parseDay,
-  parseDelivery,
-  parseHour,
-  type DeliveryMode,
-} from '../digest/settings.ts';
+import { digestSettingsFromStored, type DigestSettings } from '../digest/settings.ts';
 
-export type DigestSettings = {
-  day: number;
-  hour: number;
-  delivery: DeliveryMode;
-  anonymizeMods: boolean;
-};
+export type { DigestSettings };
 
 async function readSetting(name: string): Promise<unknown> {
   try {
@@ -32,10 +19,5 @@ export async function readDigestSettings(): Promise<DigestSettings> {
     readSetting('delivery'),
     readSetting('anonymizeMods'),
   ]);
-  return {
-    day: parseDay(day) ?? DEFAULT_DIGEST_DAY,
-    hour: parseHour(hour) ?? DEFAULT_DIGEST_HOUR,
-    delivery: parseDelivery(delivery),
-    anonymizeMods: parseBoolean(anonymizeMods, false),
-  };
+  return digestSettingsFromStored({ day, hour, delivery, anonymizeMods });
 }
