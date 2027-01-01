@@ -1,6 +1,7 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { buildDigest } from '../digest/aggregate.ts';
 import { digestSubject, formatDigest } from '../digest/format.ts';
+import { shouldSkipQuietScheduledDigest } from '../digest/quiet.ts';
 import { WINDOW_MS } from '../digest/types.ts';
 import { currentAppAccounts } from './accounts.ts';
 import { collectModlog, collectModmail, collectQueue, collectRemovalReasons } from './collect.ts';
@@ -44,7 +45,7 @@ export async function runDigest(reason: 'install' | 'schedule' | 'manual'): Prom
   const now = new Date();
   const settings = await readDigestSettings();
   try {
-    const [modlog, modqueue, modmail, removalReasons] = await Promise.all([
+    const [modlog, modqueue, modmail, removalReasonResult] = await Promise.all([
       collectModlog(subredditName, new Date(now.getTime() - WINDOW_MS * 2)),
       collectQueue(subredditName),
       collectModmail(subredditName),
@@ -59,9 +60,20 @@ export async function runDigest(reason: 'install' | 'schedule' | 'manual'): Prom
       modlogScanned: modlog.actions.length,
       modqueue,
       modmail,
-      removalReasons,
+      removalReasons: removalReasonResult.reasons,
       appAccounts: currentAppAccounts(),
     });
+    if (
+      shouldSkipQuietScheduledDigest({
+        reason,
+        enabled: settings.skipQuietWeeks,
+        report,
+        removalReasonsFailed: removalReasonResult.failed,
+      })
+    ) {
+      console.log('Skipped a quiet scheduled digest');
+      return { ok: true, message: 'Scheduled digest skipped because the past week was quiet.' };
+    }
     const subject = digestSubject(subredditName, now);
     const bodyMarkdown = formatDigest(report);
     const subredditId = context.subredditId;

@@ -4,6 +4,7 @@ import { buildDigest } from './aggregate.ts';
 import { digestSubject, formatDigest } from './format.ts';
 import { actionLabel, humanizeActionType } from './labels.ts';
 import { toDigestAction } from './map.ts';
+import { shouldSkipQuietScheduledDigest } from './quiet.ts';
 import {
   DEFAULT_DIGEST_DAY,
   DEFAULT_DIGEST_HOUR,
@@ -125,8 +126,9 @@ describe('schedule settings', () => {
         hour: ['0'],
         delivery: ['notification'],
         anonymizeMods: false,
+        skipQuietWeeks: false,
       }),
-      { day: 5, hour: 0, delivery: 'notification', anonymizeMods: false },
+      { day: 5, hour: 0, delivery: 'notification', anonymizeMods: false, skipQuietWeeks: false },
     );
     assert.deepEqual(
       digestSettingsFromStored({
@@ -134,8 +136,9 @@ describe('schedule settings', () => {
         hour: 9,
         delivery: 'discussion',
         anonymizeMods: true,
+        skipQuietWeeks: true,
       }),
-      { day: 3, hour: 9, delivery: 'discussion', anonymizeMods: true },
+      { day: 3, hour: 9, delivery: 'discussion', anonymizeMods: true, skipQuietWeeks: true },
     );
     assert.deepEqual(
       digestSettingsFromStored({
@@ -143,12 +146,14 @@ describe('schedule settings', () => {
         hour: ['24'],
         delivery: [],
         anonymizeMods: undefined,
+        skipQuietWeeks: undefined,
       }),
       {
         day: DEFAULT_DIGEST_DAY,
         hour: DEFAULT_DIGEST_HOUR,
         delivery: 'discussion',
         anonymizeMods: false,
+        skipQuietWeeks: false,
       },
     );
   });
@@ -668,5 +673,102 @@ describe('formatDigest', () => {
     assert.match(text, /No mod log actions/);
     assert.match(text, /Mod queue: unavailable/);
     assert.match(text, /Modmail counts: unavailable/);
+  });
+});
+
+const EMPTY_QUEUE = { status: 'ok' as const, count: 0, oldestCreatedAt: null, truncated: false };
+const EMPTY_MAIL = {
+  status: 'ok' as const,
+  newConversations: 0,
+  newTruncated: false,
+  unreadNew: 0,
+  unreadInProgress: 0,
+};
+
+function quietReport(overrides: Partial<DigestInput> = {}) {
+  return buildDigest(
+    input([], {
+      modqueue: EMPTY_QUEUE,
+      modmail: EMPTY_MAIL,
+      ...overrides,
+    }),
+  );
+}
+
+function skipQuiet(
+  report = quietReport(),
+  overrides: Partial<Parameters<typeof shouldSkipQuietScheduledDigest>[0]> = {},
+): boolean {
+  return shouldSkipQuietScheduledDigest({
+    reason: 'schedule',
+    enabled: true,
+    report,
+    removalReasonsFailed: false,
+    ...overrides,
+  });
+}
+
+describe('quiet scheduled digest', () => {
+  it('skips only a scheduled run when the setting is on and every source was quiet and complete', () => {
+    assert.equal(skipQuiet(), true);
+    assert.equal(skipQuiet(quietReport(), { enabled: false }), false);
+    assert.equal(skipQuiet(quietReport(), { reason: 'manual' }), false);
+    assert.equal(skipQuiet(quietReport(), { reason: 'install' }), false);
+  });
+
+  it('still sends when there were actions, a queue item, or new modmail', () => {
+    assert.equal(
+      skipQuiet(
+        quietReport({
+          actions: [action({ id: 'now', type: 'removelink', moderatorName: 'alice', createdAt: hoursAgo(2) })],
+        }),
+      ),
+      false,
+    );
+    assert.equal(
+      skipQuiet(
+        quietReport({
+          actions: [action({ id: 'prior', type: 'banuser', moderatorName: 'alice', createdAt: hoursAgo(24 * 8) })],
+        }),
+      ),
+      false,
+    );
+    assert.equal(
+      skipQuiet(quietReport({ modqueue: { status: 'ok', count: 1, oldestCreatedAt: hoursAgo(3), truncated: false } })),
+      false,
+    );
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, newConversations: 1 } })), false);
+  });
+
+  it('still sends when a fetch failed or the scan was incomplete', () => {
+    assert.equal(skipQuiet(quietReport(), { removalReasonsFailed: true }), false);
+    assert.equal(skipQuiet(quietReport({ modlogTruncated: true, modlogScanned: 2500 })), false);
+    assert.equal(
+      skipQuiet(quietReport({ modqueue: { status: 'unavailable', count: 0, oldestCreatedAt: null, truncated: false } })),
+      false,
+    );
+    assert.equal(skipQuiet(quietReport({ modqueue: { ...EMPTY_QUEUE, truncated: true } })), false);
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, status: 'partial' } })), false);
+    assert.equal(
+      skipQuiet(
+        quietReport({
+          modmail: {
+            status: 'unavailable',
+            newConversations: null,
+            newTruncated: false,
+            unreadNew: null,
+            unreadInProgress: null,
+          },
+        }),
+      ),
+      false,
+    );
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, newTruncated: true } })), false);
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, newConversations: null } })), false);
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, unreadNew: null } })), false);
+  });
+
+  it('does not treat app-account unread counts as this community having new modmail', () => {
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, unreadNew: 4, unreadInProgress: 2 } })), true);
   });
 });

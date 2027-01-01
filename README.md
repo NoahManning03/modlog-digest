@@ -48,13 +48,14 @@ Install the app on the community, then open its install settings. Every setting 
 - **Weekly digest hour (UTC).** Default 14:00 UTC. This is not your local time.
 - **Where to send the digest.** Mod Discussion (default) or a modmail notification.
 - **Hide individual moderator names.** Off by default. When on, human moderators appear as Mod A, Mod B, and so on. Those labels belong to that one message and are not the same person from week to week.
+- **Skip the weekly digest when the week was quiet.** Off by default. When on, the scheduled digest is skipped only if the past 7 days and the 7 days before that had no mod-log actions, the mod queue is empty, and this community's New modmail folder is empty. A failed or incomplete fetch still sends the digest. **Generate mod digest now** and the first digest on install always send.
 
 After you change the day or the hour, run **Generate mod digest now** once. That sends a digest and confirms the new weekly time. Saving the setting also tries to update the schedule immediately, and again a few seconds later, so a change to only one of the two fields is picked up even if you do not send a digest by hand.
 
 ## How a digest is sent
 
 1. On install, the app schedules the weekly job and sends the first digest for the past 7 days.
-2. After that, the weekly job sends the digest on the configured day and hour.
+2. After that, the weekly job sends the digest on the configured day and hour, unless the quiet-week setting is on and that week was completely quiet.
 3. Any moderator can send another one from the community menu.
 
 Updating the app refreshes the schedule. It does not send an extra digest.

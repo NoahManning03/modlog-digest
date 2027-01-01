@@ -74,6 +74,7 @@ export type DigestSettings = {
   hour: number;
   delivery: DeliveryMode;
   anonymizeMods: boolean;
+  skipQuietWeeks: boolean;
 };
 
 /** Apply the same parsing readDigestSettings uses for values returned by settings.get. */
@@ -82,12 +83,14 @@ export function digestSettingsFromStored(stored: {
   hour: unknown;
   delivery: unknown;
   anonymizeMods: unknown;
+  skipQuietWeeks: unknown;
 }): DigestSettings {
   return {
     day: parseDay(stored.day) ?? DEFAULT_DIGEST_DAY,
     hour: parseHour(stored.hour) ?? DEFAULT_DIGEST_HOUR,
     delivery: parseDelivery(stored.delivery),
     anonymizeMods: parseBoolean(stored.anonymizeMods, false),
+    skipQuietWeeks: parseBoolean(stored.skipQuietWeeks, false),
   };
 }
 

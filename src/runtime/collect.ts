@@ -95,8 +95,13 @@ export async function collectModlog(subredditName: string, since: Date): Promise
   return { actions, truncated: false };
 }
 
+export type RemovalReasonCollection = {
+  reasons: RemovalReasonRef[];
+  failed: boolean;
+};
+
 /** Ordered saved removal reasons. Titles are logged; the message body is not. */
-export async function collectRemovalReasons(subredditName: string): Promise<RemovalReasonRef[]> {
+export async function collectRemovalReasons(subredditName: string): Promise<RemovalReasonCollection> {
   try {
     const reasons = await reddit.getSubredditRemovalReasons(subredditName);
     const catalog = reasons.map((reason) => ({ id: reason.id, title: reason.title }));
@@ -110,10 +115,10 @@ export async function collectRemovalReasons(subredditName: string): Promise<Remo
         })),
       ),
     );
-    return catalog;
+    return { reasons: catalog, failed: false };
   } catch (error) {
     console.error('Removal reasons fetch failed', error instanceof Error ? error.message : 'unknown');
-    return [];
+    return { reasons: [], failed: true };
   }
 }
 
