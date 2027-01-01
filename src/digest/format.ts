@@ -62,17 +62,28 @@ function render(report: DigestReport, limits: DisplayLimits, shortened: boolean)
   ];
 
   if (report.actions.length === 0) {
-    lines.push('No mod log actions in the last 14 days.');
+    lines.push(
+      report.modlogTruncated
+        ? 'No mod log actions found (scan incomplete).'
+        : 'No mod log actions in the last 14 days.',
+    );
   } else {
     const actions = takeRows(report.actions, 20);
     for (const row of actions.shown) lines.push(countLine(row.label, row));
     if (actions.hidden > 0) lines.push(`- and ${actions.hidden} more action types`);
   }
+  if (report.modlogTruncated) {
+    lines.push('The mod log scan stopped early, so these counts may be incomplete.');
+  }
 
   lines.push('', '### Removals', `Posts: ${report.postRemovals.current} (${delta(report.postRemovals.current, report.postRemovals.prior)})`);
   lines.push(`Comments: ${report.commentRemovals.current} (${delta(report.commentRemovals.current, report.commentRemovals.prior)})`);
   if (report.removalCount === 0) {
-    lines.push('No post or comment removals this week.');
+    lines.push(
+      report.modlogTruncated
+        ? 'No post or comment removals found (scan incomplete).'
+        : 'No post or comment removals this week.',
+    );
   } else {
     lines.push(
       '',
@@ -91,7 +102,11 @@ function render(report: DigestReport, limits: DisplayLimits, shortened: boolean)
     );
   }
   if (report.humanMods.length === 0) {
-    lines.push('No human moderator actions in the last 14 days.');
+    lines.push(
+      report.modlogTruncated
+        ? 'No human moderator actions found (scan incomplete).'
+        : 'No human moderator actions in the last 14 days.',
+    );
   } else {
     lines.push('Human moderators:');
     const mods = report.humanMods.slice(0, limits.mods);
@@ -101,25 +116,36 @@ function render(report: DigestReport, limits: DisplayLimits, shortened: boolean)
   }
   lines.push('', 'Automated and platform accounts are listed separately and are not anonymized:');
   if (report.automatedMods.length === 0) {
-    lines.push('No AutoModerator, app, or platform actions in the last 14 days.');
+    lines.push(
+      report.modlogTruncated
+        ? 'No AutoModerator, app, or platform actions found (scan incomplete).'
+        : 'No AutoModerator, app, or platform actions in the last 14 days.',
+    );
   } else {
     for (const row of report.automatedMods) lines.push(modLine(row));
   }
 
   lines.push('', '### Accounts with the most removals');
-  lines.push(...userLines(report.topRemovalUsers, limits.users, 'No removals with an author on the log this week.'));
+  lines.push(
+    ...userLines(
+      report.topRemovalUsers,
+      limits.users,
+      report.modlogTruncated
+        ? 'No removals with an author found (scan incomplete).'
+        : 'No removals with an author on the log this week.',
+    ),
+  );
   lines.push('', '### Accounts with the most bans');
-  lines.push(...userLines(report.topBanUsers, limits.users, 'No bans this week.'));
+  lines.push(
+    ...userLines(
+      report.topBanUsers,
+      limits.users,
+      report.modlogTruncated ? 'No bans found (scan incomplete).' : 'No bans this week.',
+    ),
+  );
 
   lines.push('', '### Mod queue', queueSection(report));
   lines.push('', '### Modmail', ...modmailSection(report));
-
-  if (report.modlogTruncated) {
-    lines.push(
-      '',
-      `The mod log scan stopped after ${report.modlogScanned} actions, before the full 14 days were covered. Totals can be low on a very active community.`,
-    );
-  }
   if (shortened) lines.push('', '_Some rows were shortened to fit modmail._');
   lines.push(
     '',
@@ -149,15 +175,15 @@ function queueSection(report: DigestReport): string {
   const queue = report.modqueue;
   if (queue.status !== 'ok') return 'Mod queue: unavailable right now.';
   if (queue.truncated && queue.count === 0) {
-    return 'The mod queue read stopped early, so this section may be incomplete.';
+    return 'No items found in the mod queue. This section may be incomplete.';
   }
-  if (queue.count === 0) return 'Mod queue is empty.';
+  if (queue.count === 0) return 'No items found in the mod queue.';
   const oldest =
     queue.oldestCreatedAt === null
       ? 'The oldest item did not include a timestamp.'
       : `Oldest item in the fetched set has been waiting ${formatAge(queue.oldestCreatedAt, report.generatedAt)}.`;
   const cap = queue.truncated
-    ? ` At least ${queue.count} items; the scan stopped early, so an older item may still be in the queue.`
+    ? ` At least ${queue.count} items; the scan stopped early, so an older item may still be in the queue. This count may be incomplete.`
     : '';
   return `${queue.count} item${queue.count === 1 ? '' : 's'}. ${oldest}${cap}`;
 }

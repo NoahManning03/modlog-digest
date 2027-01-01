@@ -21,3 +21,25 @@ export async function readListing<T>(
   }
   return { items, truncated: listing.hasMore };
 }
+
+/**
+ * Same walk as `readListing`, but a later page that throws keeps the items
+ * already read and marks the result truncated. A failure before any item is
+ * still thrown, so the caller can report the section as unavailable.
+ */
+export async function readListingPartial<T>(
+  listing: CursorListing<T>,
+  options: { limit: number },
+): Promise<{ items: T[]; truncated: boolean }> {
+  const items: T[] = [];
+  try {
+    for await (const item of listing) {
+      items.push(item);
+      if (items.length >= options.limit) return { items, truncated: true };
+    }
+  } catch (error) {
+    if (items.length === 0) throw error;
+    return { items, truncated: true };
+  }
+  return { items, truncated: listing.hasMore };
+}

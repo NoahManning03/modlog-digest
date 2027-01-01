@@ -1,8 +1,8 @@
 import { reddit } from '@devvit/web/server';
 import { toDigestAction } from '../digest/map.ts';
 import type { DigestAction, ModmailSnapshot, QueueSnapshot, RemovalReasonRef } from '../digest/types.ts';
-import { readListing } from './listing.ts';
-import { conversationIdsFromPage } from './modmailPage.ts';
+import { readListing, readListingPartial } from './listing.ts';
+import { createModmailScan } from './modmailPage.ts';
 
 const MAX_MODLOG_ACTIONS = 2500;
 const MAX_MODQUEUE_ITEMS = 300;
@@ -125,9 +125,10 @@ export async function collectQueue(subredditName: string): Promise<QueueSnapshot
       limit: MAX_MODQUEUE_ITEMS,
     });
     // A missing queue response is parsed as an empty list, and a child that
-    // cannot be parsed is dropped. An empty page that still has a cursor is
-    // marked truncated so the digest does not call that a confident zero.
-    const read = await readListing(listing, { limit: MAX_MODQUEUE_ITEMS });
+    // cannot be parsed is dropped. An empty page that still has a cursor, or a
+    // later page that fails after some items, is marked truncated so the digest
+    // does not call that count complete.
+    const read = await readListingPartial(listing, { limit: MAX_MODQUEUE_ITEMS });
     let oldest: Date | null = null;
     for (const item of read.items) {
       const created = item.createdAt;
@@ -141,25 +142,17 @@ export async function collectQueue(subredditName: string): Promise<QueueSnapshot
 }
 
 async function countNewConversations(subredditName: string): Promise<{ count: number; truncated: boolean }> {
-  let count = 0;
-  let after: string | undefined;
+  const scan = createModmailScan(MODMAIL_PAGE_SIZE);
   for (let page = 0; page < MAX_MODMAIL_PAGES; page += 1) {
     const response = await reddit.modMail.getConversations({
       state: 'new',
       limit: MODMAIL_PAGE_SIZE,
       subreddits: [subredditName],
-      ...(after ? { after } : {}),
+      ...(scan.after ? { after: scan.after } : {}),
     });
-    const ids = conversationIdsFromPage(response);
-    count += ids.length;
-    const pageIds = response.conversationIds;
-    const next = pageIds.at(-1);
-    if (pageIds.length < MODMAIL_PAGE_SIZE || !next || next === after) {
-      return { count, truncated: false };
-    }
-    after = next;
+    if (scan.add(response) === 'done') return scan.finish(false);
   }
-  return { count, truncated: true };
+  return scan.finish(true);
 }
 
 export async function collectModmail(subredditName: string): Promise<ModmailSnapshot> {

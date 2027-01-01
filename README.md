@@ -67,7 +67,7 @@ Action types are shown with readable names (`acceptmoderatorinvite` becomes "Acc
 
 The New-folder count is this community's shared unanswered modmail, as far as the conversations API allows. The separate unread numbers come from `getUnreadCount()`, which does not take a community filter and is answered for the app account. They can differ from the unread badge each moderator sees. Both lines are labeled in the digest. If either call fails, the digest still sends and says that part was unavailable.
 
-Very active communities are scanned up to 2,500 mod-log actions and 300 mod-queue items. The digest says so when a scan stops early. If a queue or modmail page stops while more pages remain, that section says the count may be incomplete instead of showing a confident zero.
+Very active communities are scanned up to 2,500 mod-log actions and 300 mod-queue items. The digest says so when a scan stops early, and an empty section from a truncated mod log says the scan was incomplete. An empty mod queue is reported as no items found, because the queue parser can drop a response it cannot read. If a queue or modmail page stops while more pages remain, or a modmail page's ids do not match, that section says the count may be incomplete.
 
 ## Playtest and publish
 
