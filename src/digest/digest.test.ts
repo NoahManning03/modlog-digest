@@ -12,6 +12,7 @@ import {
   digestSettingsFromStored,
   isAutomatedModerator,
   modLabel,
+  parseBoolean,
   parseDay,
   parseDelivery,
   parseHour,
@@ -116,6 +117,14 @@ describe('schedule settings', () => {
     assert.deepEqual(validateDigestHour('00:00 UTC'), { error: DIGEST_HOUR_ERROR });
     assert.equal(parseDay(['7']), undefined);
     assert.equal(parseHour(['24']), undefined);
+  });
+
+  it('unwraps a one-element boolean setting', () => {
+    assert.equal(parseBoolean([true], false), true);
+    assert.equal(parseBoolean(['true'], false), true);
+    assert.equal(parseBoolean([false], true), false);
+    assert.equal(parseBoolean(['false'], true), false);
+    assert.equal(parseBoolean([], false), false);
   });
 
   it('reads saved select arrays as the chosen day, hour, and delivery', () => {
@@ -308,9 +317,9 @@ describe('buildDigest', () => {
     }),
   ];
 
-  it('counts this week against the prior week and drops anything outside 14 days', () => {
+  it('counts this week against the prior week and drops anything older than 14 days', () => {
     const report = buildDigest(input(actions));
-    assert.equal(report.totalCurrent, 9);
+    assert.equal(report.totalCurrent, 10);
     assert.equal(report.totalPrior, 1);
     const removals = report.actions.find((row) => row.label === 'Remove post');
     assert.ok(removals);
@@ -319,6 +328,21 @@ describe('buildDigest', () => {
     assert.equal(report.postRemovals.current, 2);
     assert.equal(report.postRemovals.prior, 1);
     assert.equal(report.commentRemovals.current, 3);
+  });
+
+  it('counts an action timestamped one second after the run started', () => {
+    const report = buildDigest(
+      input([
+        action({
+          id: 'during-fetch',
+          type: 'removelink',
+          moderatorName: 'alice',
+          createdAt: new Date(NOW.getTime() + 1000),
+        }),
+      ]),
+    );
+    assert.equal(report.totalCurrent, 1);
+    assert.equal(report.totalPrior, 0);
   });
 
   it('attaches removal reasons when the log has them and groups the rest', () => {
@@ -352,7 +376,7 @@ describe('buildDigest', () => {
     );
     const alice = report.humanMods[0];
     assert.ok(alice);
-    assert.equal(alice.current, 4);
+    assert.equal(alice.current, 5);
     assert.equal(alice.prior, 1);
     assert.deepEqual(
       report.automatedMods.map((row) => [row.label, row.current]),
@@ -668,5 +692,232 @@ describe('formatDigest', () => {
     assert.match(text, /No mod log actions/);
     assert.match(text, /Mod queue: unavailable/);
     assert.match(text, /Modmail counts: unavailable/);
+  });
+
+  it('does not call a truncated empty queue or modmail page a confident zero', () => {
+    const text = formatDigest(
+      buildDigest(
+        input([], {
+          modqueue: { status: 'ok', count: 0, oldestCreatedAt: null, truncated: true },
+          modmail: {
+            status: 'ok',
+            newConversations: 0,
+            newTruncated: true,
+            unreadNew: 0,
+            unreadInProgress: 0,
+          },
+        }),
+      ),
+    );
+    assert.match(text, /No items found in the mod queue\. This section may be incomplete\./);
+    assert.equal(text.includes('Mod queue is empty.'), false);
+    assert.match(text, /0 or more/);
+    assert.match(text, /may be incomplete/);
+    assert.equal(text.includes('..'), false);
+  });
+
+  it('ends every truncated or failed note with a single period', () => {
+    const queues = [
+      { status: 'ok' as const, count: 0, oldestCreatedAt: null, truncated: false },
+      { status: 'ok' as const, count: 0, oldestCreatedAt: null, truncated: true },
+      { status: 'ok' as const, count: 2, oldestCreatedAt: hoursAgo(4), truncated: false },
+      { status: 'ok' as const, count: 2, oldestCreatedAt: hoursAgo(4), truncated: true },
+      { status: 'unavailable' as const, count: 0, oldestCreatedAt: null, truncated: false },
+    ];
+    const mails = [
+      {
+        status: 'ok' as const,
+        newConversations: 0,
+        newTruncated: false,
+        unreadNew: 0,
+        unreadInProgress: 0,
+      },
+      {
+        status: 'ok' as const,
+        newConversations: 0,
+        newTruncated: true,
+        unreadNew: 0,
+        unreadInProgress: 0,
+      },
+      {
+        status: 'partial' as const,
+        newConversations: null,
+        newTruncated: false,
+        unreadNew: 1,
+        unreadInProgress: 0,
+      },
+      {
+        status: 'partial' as const,
+        newConversations: 2,
+        newTruncated: false,
+        unreadNew: null,
+        unreadInProgress: null,
+      },
+      {
+        status: 'unavailable' as const,
+        newConversations: null,
+        newTruncated: false,
+        unreadNew: null,
+        unreadInProgress: null,
+      },
+    ];
+    for (const modqueue of queues) {
+      for (const modmail of mails) {
+        for (const modlogTruncated of [false, true]) {
+          const text = formatDigest(buildDigest(input([], { modqueue, modmail, modlogTruncated })));
+          assert.equal(text.includes('..'), false, text);
+        }
+      }
+    }
+  });
+
+  it('keeps a normal empty week the same except for the queue wording', () => {
+    const text = formatDigest(
+      buildDigest(
+        input([], {
+          modqueue: { status: 'ok', count: 0, oldestCreatedAt: null, truncated: false },
+          modmail: {
+            status: 'ok',
+            newConversations: 0,
+            newTruncated: false,
+            unreadNew: 0,
+            unreadInProgress: 0,
+          },
+        }),
+      ),
+    );
+    assert.equal(
+      text,
+      [
+        '**Mod digest** for `r/example`',
+        'Generated 2026-12-08 14:00:00 UTC',
+        'This week: 2026-12-01 14:00:00 UTC to 2026-12-08 14:00:00 UTC',
+        'Compared with the previous 7 days (from 2026-11-24 14:00:00 UTC).',
+        '',
+        '### Actions',
+        '0 this week (no change vs prior week).',
+        'No mod log actions in the last 14 days.',
+        '',
+        '### Removals',
+        'Posts: 0 (no change vs prior week)',
+        'Comments: 0 (no change vs prior week)',
+        'No post or comment removals this week.',
+        '',
+        '### Moderator workload',
+        'No human moderator actions in the last 14 days.',
+        '',
+        'Automated and platform accounts are listed separately and are not anonymized:',
+        'No AutoModerator, app, or platform actions in the last 14 days.',
+        '',
+        '### Accounts with the most removals',
+        'No removals with an author on the log this week.',
+        '',
+        '### Accounts with the most bans',
+        'No bans this week.',
+        '',
+        '### Mod queue',
+        'No items found in the mod queue.',
+        '',
+        '### Modmail',
+        "New conversations in this community's New folder: 0. That folder is the shared unanswered queue, not a personal unread count.",
+        "Unread counts reported for this app account: new 0, in progress 0. The unread API is not filtered by subreddit and is not each moderator's personal inbox.",
+        '',
+        '_Sent only to moderators. This app does not store the digest text or the usernames in it._',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps a normal busy week byte-identical', () => {
+    const text = formatDigest(
+      buildDigest(
+        input([
+          action({
+            id: 'one',
+            type: 'removelink',
+            moderatorName: 'alice',
+            createdAt: hoursAgo(1),
+            targetId: 't3_a',
+            targetAuthor: 'spammer',
+            details: 'Rule 1',
+            targetKind: 'post',
+          }),
+        ]),
+      ),
+    );
+    assert.equal(
+      text,
+      [
+        '**Mod digest** for `r/example`',
+        'Generated 2026-12-08 14:00:00 UTC',
+        'This week: 2026-12-01 14:00:00 UTC to 2026-12-08 14:00:00 UTC',
+        'Compared with the previous 7 days (from 2026-11-24 14:00:00 UTC).',
+        '',
+        '### Actions',
+        '1 this week (+1 vs prior week).',
+        '- `Remove post`: 1 (+1 vs prior week)',
+        '',
+        '### Removals',
+        'Posts: 1 (+1 vs prior week)',
+        'Comments: 0 (no change vs prior week)',
+        '',
+        "A removal reason was found for 1 of 1 removals this week. Saved removal reasons are matched by id or by their place in this community's removal-reason list. An id that cannot be matched is shown as Reason #id. Otherwise the row is grouped as `No reason recorded` or `Marked as spam`.",
+        '',
+        'Posts by reason:',
+        '- `Rule 1`: 1 (+1 vs prior week)',
+        '',
+        'Comments by reason:',
+        '- none',
+        '',
+        '### Moderator workload',
+        'Human moderators:',
+        '- `alice`: 1 (+1 vs prior week)',
+        '',
+        'Automated and platform accounts are listed separately and are not anonymized:',
+        'No AutoModerator, app, or platform actions in the last 14 days.',
+        '',
+        '### Accounts with the most removals',
+        '- `u/spammer`: 1',
+        '',
+        '### Accounts with the most bans',
+        'No bans this week.',
+        '',
+        '### Mod queue',
+        '2 items. Oldest item in the fetched set has been waiting 2d 2h.',
+        '',
+        '### Modmail',
+        "New conversations in this community's New folder: 3. That folder is the shared unanswered queue, not a personal unread count.",
+        "Unread counts reported for this app account: new 4, in progress 1. The unread API is not filtered by subreddit and is not each moderator's personal inbox.",
+        '',
+        '_Sent only to moderators. This app does not store the digest text or the usernames in it._',
+      ].join('\n'),
+    );
+  });
+
+  it('puts a generic truncated-log warning under Actions and qualifies empty sections', () => {
+    const text = formatDigest(buildDigest(input([], { modlogTruncated: true, modlogScanned: 2500 })));
+    const actionsAt = text.indexOf('### Actions');
+    const warningAt = text.indexOf('The mod log scan stopped early, so these counts may be incomplete.');
+    const removalsAt = text.indexOf('### Removals');
+    assert.ok(actionsAt >= 0 && warningAt > actionsAt && warningAt < removalsAt);
+    assert.equal(text.includes('Totals can be low on a very active community.'), false);
+    assert.equal(text.includes('stopped after 2500'), false);
+    assert.match(text, /No mod log actions found \(scan incomplete\)\./);
+    assert.match(text, /No post or comment removals found \(scan incomplete\)\./);
+    assert.match(text, /No human moderator actions found \(scan incomplete\)\./);
+    assert.match(text, /No AutoModerator, app, or platform actions found \(scan incomplete\)\./);
+    assert.match(text, /No removals with an author found \(scan incomplete\)\./);
+    assert.match(text, /No bans found \(scan incomplete\)\./);
+  });
+
+  it('says a partial mod queue count may be incomplete', () => {
+    const text = formatDigest(
+      buildDigest(
+        input([], {
+          modqueue: { status: 'ok', count: 2, oldestCreatedAt: hoursAgo(4), truncated: true },
+        }),
+      ),
+    );
+    assert.match(text, /This count may be incomplete\./);
+    assert.equal(text.includes('No items found in the mod queue.'), false);
   });
 });
