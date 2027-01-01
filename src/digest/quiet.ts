@@ -3,9 +3,11 @@ import type { DigestReport } from './types.ts';
 export type DigestRunReason = 'install' | 'schedule' | 'manual';
 
 /**
- * Skip only a scheduled run, and only when every source was read completely.
- * A prior week with actions is a change, so that digest still sends.
- * Unread modmail counts are not used: that API is not limited to this community.
+ * A scheduled run is not skipped. The mod-queue parser turns a missing
+ * response into an empty list and drops children it cannot parse, so a zero
+ * queue count is not proof the queue is empty.
+ * The other checks stay so a failed read, a real action, or new modmail also
+ * refuses the skip if a confirmed queue read becomes possible later.
  */
 export function shouldSkipQuietScheduledDigest(input: {
   reason: DigestRunReason;
@@ -19,6 +21,9 @@ export function shouldSkipQuietScheduledDigest(input: {
   const { report } = input;
   if (report.modlogTruncated) return false;
   if (report.totalCurrent !== 0 || report.totalPrior !== 0) return false;
+  // A stored row outside both weeks is not the 14-day boundary item. That
+  // boundary row is not stored. Anything else that was scanned still sends.
+  if (report.modlogScanned > 0) return false;
 
   const queue = report.modqueue;
   if (queue.status !== 'ok' || queue.truncated || queue.count !== 0) return false;
@@ -29,5 +34,7 @@ export function shouldSkipQuietScheduledDigest(input: {
   // themselves are not a community total, so they do not decide emptiness.
   if (mail.unreadNew === null || mail.unreadInProgress === null) return false;
 
-  return true;
+  // parseListing uses `listing.data?.children ?? []` and drops a child it
+  // cannot parse. A missing response looks like an empty queue.
+  return false;
 }

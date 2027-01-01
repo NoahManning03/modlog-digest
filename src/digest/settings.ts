@@ -63,9 +63,10 @@ export function parseDelivery(value: unknown): DeliveryMode {
 }
 
 export function parseBoolean(value: unknown, fallback: boolean): boolean {
-  if (typeof value === 'boolean') return value;
-  if (value === 'true') return true;
-  if (value === 'false') return false;
+  const scalar = selectScalar(value);
+  if (typeof scalar === 'boolean') return scalar;
+  if (scalar === 'true') return true;
+  if (scalar === 'false') return false;
   return fallback;
 }
 

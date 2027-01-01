@@ -44,8 +44,11 @@ const GENERIC_DETAILS = new Set([
 
 export function windowFor(createdAt: Date, now: Date): WindowName | undefined {
   const age = now.getTime() - createdAt.getTime();
-  if (age < 0 || age >= WINDOW_MS * 2) return undefined;
-  return age < WINDOW_MS ? 'current' : 'prior';
+  // `now` is taken before the fetches, so an action can be newer than it.
+  // Count that action in the current week instead of dropping it.
+  if (age >= WINDOW_MS * 2) return undefined;
+  if (age < WINDOW_MS) return 'current';
+  return 'prior';
 }
 
 function bump(map: Map<string, Totals>, key: string, window: WindowName): void {

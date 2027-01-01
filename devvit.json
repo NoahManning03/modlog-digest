@@ -203,7 +203,7 @@
         "type": "boolean",
         "label": "Skip the weekly digest when the week was quiet",
         "defaultValue": false,
-        "helpText": "Off by default, so every scheduled digest is still sent.\nWhen on, the scheduled digest is skipped only if the past 7 days and the 7 days before that had no mod-log actions, the mod queue is empty, and this community's New modmail folder is empty.\nA failed or incomplete fetch still sends the digest. Generate mod digest now and the first digest on install always send."
+        "helpText": "Off by default, so every scheduled digest is still sent.\nThe mod queue parser can turn a missing response into an empty list, so an empty queue cannot be confirmed. Until that read can be confirmed, this setting does not skip a digest.\nGenerate mod digest now and the first digest on install always send."
       }
     }
   },

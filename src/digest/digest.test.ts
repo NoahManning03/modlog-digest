@@ -13,6 +13,7 @@ import {
   digestSettingsFromStored,
   isAutomatedModerator,
   modLabel,
+  parseBoolean,
   parseDay,
   parseDelivery,
   parseHour,
@@ -117,6 +118,14 @@ describe('schedule settings', () => {
     assert.deepEqual(validateDigestHour('00:00 UTC'), { error: DIGEST_HOUR_ERROR });
     assert.equal(parseDay(['7']), undefined);
     assert.equal(parseHour(['24']), undefined);
+  });
+
+  it('unwraps a one-element boolean setting', () => {
+    assert.equal(parseBoolean([true], false), true);
+    assert.equal(parseBoolean(['true'], false), true);
+    assert.equal(parseBoolean([false], true), false);
+    assert.equal(parseBoolean(['false'], true), false);
+    assert.equal(parseBoolean([], false), false);
   });
 
   it('reads saved select arrays as the chosen day, hour, and delivery', () => {
@@ -313,9 +322,9 @@ describe('buildDigest', () => {
     }),
   ];
 
-  it('counts this week against the prior week and drops anything outside 14 days', () => {
+  it('counts this week against the prior week and drops anything older than 14 days', () => {
     const report = buildDigest(input(actions));
-    assert.equal(report.totalCurrent, 9);
+    assert.equal(report.totalCurrent, 10);
     assert.equal(report.totalPrior, 1);
     const removals = report.actions.find((row) => row.label === 'Remove post');
     assert.ok(removals);
@@ -357,7 +366,7 @@ describe('buildDigest', () => {
     );
     const alice = report.humanMods[0];
     assert.ok(alice);
-    assert.equal(alice.current, 4);
+    assert.equal(alice.current, 5);
     assert.equal(alice.prior, 1);
     assert.deepEqual(
       report.automatedMods.map((row) => [row.label, row.current]),
@@ -709,11 +718,27 @@ function skipQuiet(
 }
 
 describe('quiet scheduled digest', () => {
-  it('skips only a scheduled run when the setting is on and every source was quiet and complete', () => {
-    assert.equal(skipQuiet(), true);
+  it('still sends a quiet scheduled digest because an empty queue cannot be confirmed', () => {
+    assert.equal(skipQuiet(), false);
     assert.equal(skipQuiet(quietReport(), { enabled: false }), false);
     assert.equal(skipQuiet(quietReport(), { reason: 'manual' }), false);
     assert.equal(skipQuiet(quietReport(), { reason: 'install' }), false);
+  });
+
+  it('counts an action timestamped one second after the run started', () => {
+    const report = quietReport({
+      actions: [
+        action({
+          id: 'during-fetch',
+          type: 'removelink',
+          moderatorName: 'alice',
+          createdAt: new Date(NOW.getTime() + 1000),
+        }),
+      ],
+      modlogScanned: 1,
+    });
+    assert.equal(report.totalCurrent, 1);
+    assert.equal(skipQuiet(report), false);
   });
 
   it('still sends when there were actions, a queue item, or new modmail', () => {
@@ -769,6 +794,6 @@ describe('quiet scheduled digest', () => {
   });
 
   it('does not treat app-account unread counts as this community having new modmail', () => {
-    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, unreadNew: 4, unreadInProgress: 2 } })), true);
+    assert.equal(skipQuiet(quietReport({ modmail: { ...EMPTY_MAIL, unreadNew: 4, unreadInProgress: 2 } })), false);
   });
 });

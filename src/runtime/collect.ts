@@ -1,6 +1,8 @@
 import { reddit } from '@devvit/web/server';
 import { toDigestAction } from '../digest/map.ts';
 import type { DigestAction, ModmailSnapshot, QueueSnapshot, RemovalReasonRef } from '../digest/types.ts';
+import { readListing } from './listing.ts';
+import { conversationIdsFromPage } from './modmailPage.ts';
 
 const MAX_MODLOG_ACTIONS = 2500;
 const MAX_MODQUEUE_ITEMS = 300;
@@ -80,19 +82,17 @@ export async function collectModlog(subredditName: string, since: Date): Promise
     limit: MAX_MODLOG_ACTIONS,
     pageSize: 100,
   });
-  const actions: DigestAction[] = [];
+  const read = await readListing(listing, {
+    limit: MAX_MODLOG_ACTIONS,
+    isPastWindow: (action) => action.createdAt.getTime() < since.getTime(),
+  });
   const logged = { count: 0 };
-  for await (const action of listing) {
-    if (action.createdAt.getTime() < since.getTime()) {
-      return { actions, truncated: false };
-    }
+  const actions: DigestAction[] = [];
+  for (const action of read.items) {
     logModlogRow(action, logged);
     actions.push(toDigestAction(action));
-    if (actions.length >= MAX_MODLOG_ACTIONS) {
-      return { actions, truncated: true };
-    }
   }
-  return { actions, truncated: false };
+  return { actions, truncated: read.truncated };
 }
 
 export type RemovalReasonCollection = {
@@ -129,17 +129,16 @@ export async function collectQueue(subredditName: string): Promise<QueueSnapshot
       subreddit: subredditName,
       limit: MAX_MODQUEUE_ITEMS,
     });
-    let count = 0;
+    // A missing queue response is parsed as an empty list, and a child that
+    // cannot be parsed is dropped. Those cases are not distinguishable from a
+    // truly empty queue, so a zero count is not used to skip a digest.
+    const read = await readListing(listing, { limit: MAX_MODQUEUE_ITEMS });
     let oldest: Date | null = null;
-    for await (const item of listing) {
-      count += 1;
+    for (const item of read.items) {
       const created = item.createdAt;
       if (oldest === null || created.getTime() < oldest.getTime()) oldest = created;
-      if (count >= MAX_MODQUEUE_ITEMS) {
-        return { status: 'ok', count, oldestCreatedAt: oldest, truncated: true };
-      }
     }
-    return { status: 'ok', count, oldestCreatedAt: oldest, truncated: false };
+    return { status: 'ok', count: read.items.length, oldestCreatedAt: oldest, truncated: read.truncated };
   } catch (error) {
     console.error('Mod queue fetch failed', error instanceof Error ? error.message : 'unknown');
     return { status: 'unavailable', count: 0, oldestCreatedAt: null, truncated: false };
@@ -156,10 +155,11 @@ async function countNewConversations(subredditName: string): Promise<{ count: nu
       subreddits: [subredditName],
       ...(after ? { after } : {}),
     });
-    const ids = response.conversationIds.length > 0 ? response.conversationIds : Object.keys(response.conversations);
+    const ids = conversationIdsFromPage(response);
     count += ids.length;
-    const next = ids.at(-1);
-    if (ids.length < MODMAIL_PAGE_SIZE || !next || next === after) {
+    const pageIds = response.conversationIds;
+    const next = pageIds.at(-1);
+    if (pageIds.length < MODMAIL_PAGE_SIZE || !next || next === after) {
       return { count, truncated: false };
     }
     after = next;
