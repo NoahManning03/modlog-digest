@@ -170,10 +170,13 @@ function modmailSection(report: DigestReport): string[] {
   const lines: string[] = [];
   if (mail.newConversations === null) {
     lines.push('New modmail folder: unavailable right now.');
-  } else {
-    const suffix = mail.newTruncated ? ' or more. This count may be incomplete.' : '';
+  } else if (mail.newTruncated) {
     lines.push(
-      `New conversations in this community's New folder: ${mail.newConversations}${suffix}. That folder is the shared unanswered queue, not a personal unread count.`,
+      `New conversations in this community's New folder: ${mail.newConversations} or more. This count may be incomplete. That folder is the shared unanswered queue, not a personal unread count.`,
+    );
+  } else {
+    lines.push(
+      `New conversations in this community's New folder: ${mail.newConversations}. That folder is the shared unanswered queue, not a personal unread count.`,
     );
   }
   if (mail.unreadNew === null && mail.unreadInProgress === null) {

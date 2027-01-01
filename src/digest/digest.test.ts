@@ -713,5 +713,61 @@ describe('formatDigest', () => {
     assert.equal(text.includes('Mod queue is empty.'), false);
     assert.match(text, /0 or more/);
     assert.match(text, /may be incomplete/);
+    assert.equal(text.includes('..'), false);
+  });
+
+  it('ends every truncated or failed note with a single period', () => {
+    const queues = [
+      { status: 'ok' as const, count: 0, oldestCreatedAt: null, truncated: false },
+      { status: 'ok' as const, count: 0, oldestCreatedAt: null, truncated: true },
+      { status: 'ok' as const, count: 2, oldestCreatedAt: hoursAgo(4), truncated: false },
+      { status: 'ok' as const, count: 2, oldestCreatedAt: hoursAgo(4), truncated: true },
+      { status: 'unavailable' as const, count: 0, oldestCreatedAt: null, truncated: false },
+    ];
+    const mails = [
+      {
+        status: 'ok' as const,
+        newConversations: 0,
+        newTruncated: false,
+        unreadNew: 0,
+        unreadInProgress: 0,
+      },
+      {
+        status: 'ok' as const,
+        newConversations: 0,
+        newTruncated: true,
+        unreadNew: 0,
+        unreadInProgress: 0,
+      },
+      {
+        status: 'partial' as const,
+        newConversations: null,
+        newTruncated: false,
+        unreadNew: 1,
+        unreadInProgress: 0,
+      },
+      {
+        status: 'partial' as const,
+        newConversations: 2,
+        newTruncated: false,
+        unreadNew: null,
+        unreadInProgress: null,
+      },
+      {
+        status: 'unavailable' as const,
+        newConversations: null,
+        newTruncated: false,
+        unreadNew: null,
+        unreadInProgress: null,
+      },
+    ];
+    for (const modqueue of queues) {
+      for (const modmail of mails) {
+        for (const modlogTruncated of [false, true]) {
+          const text = formatDigest(buildDigest(input([], { modqueue, modmail, modlogTruncated })));
+          assert.equal(text.includes('..'), false, text);
+        }
+      }
+    }
   });
 });
