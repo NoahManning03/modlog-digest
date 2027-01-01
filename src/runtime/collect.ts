@@ -95,13 +95,8 @@ export async function collectModlog(subredditName: string, since: Date): Promise
   return { actions, truncated: read.truncated };
 }
 
-export type RemovalReasonCollection = {
-  reasons: RemovalReasonRef[];
-  failed: boolean;
-};
-
 /** Ordered saved removal reasons. Titles are logged; the message body is not. */
-export async function collectRemovalReasons(subredditName: string): Promise<RemovalReasonCollection> {
+export async function collectRemovalReasons(subredditName: string): Promise<RemovalReasonRef[]> {
   try {
     const reasons = await reddit.getSubredditRemovalReasons(subredditName);
     const catalog = reasons.map((reason) => ({ id: reason.id, title: reason.title }));
@@ -115,10 +110,10 @@ export async function collectRemovalReasons(subredditName: string): Promise<Remo
         })),
       ),
     );
-    return { reasons: catalog, failed: false };
+    return catalog;
   } catch (error) {
     console.error('Removal reasons fetch failed', error instanceof Error ? error.message : 'unknown');
-    return { reasons: [], failed: true };
+    return [];
   }
 }
 
@@ -130,8 +125,8 @@ export async function collectQueue(subredditName: string): Promise<QueueSnapshot
       limit: MAX_MODQUEUE_ITEMS,
     });
     // A missing queue response is parsed as an empty list, and a child that
-    // cannot be parsed is dropped. Those cases are not distinguishable from a
-    // truly empty queue, so a zero count is not used to skip a digest.
+    // cannot be parsed is dropped. An empty page that still has a cursor is
+    // marked truncated so the digest does not call that a confident zero.
     const read = await readListing(listing, { limit: MAX_MODQUEUE_ITEMS });
     let oldest: Date | null = null;
     for (const item of read.items) {

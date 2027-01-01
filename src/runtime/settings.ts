@@ -13,12 +13,11 @@ async function readSetting(name: string): Promise<unknown> {
 }
 
 export async function readDigestSettings(): Promise<DigestSettings> {
-  const [day, hour, delivery, anonymizeMods, skipQuietWeeks] = await Promise.all([
+  const [day, hour, delivery, anonymizeMods] = await Promise.all([
     readSetting('digestDay'),
     readSetting('digestHour'),
     readSetting('delivery'),
     readSetting('anonymizeMods'),
-    readSetting('skipQuietWeeks'),
   ]);
-  return digestSettingsFromStored({ day, hour, delivery, anonymizeMods, skipQuietWeeks });
+  return digestSettingsFromStored({ day, hour, delivery, anonymizeMods });
 }

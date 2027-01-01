@@ -48,14 +48,13 @@ Install the app on the community, then open its install settings. Every setting 
 - **Weekly digest hour (UTC).** Default 14:00 UTC. This is not your local time.
 - **Where to send the digest.** Mod Discussion (default) or a modmail notification.
 - **Hide individual moderator names.** Off by default. When on, human moderators appear as Mod A, Mod B, and so on. Those labels belong to that one message and are not the same person from week to week.
-- **Skip the weekly digest when the week was quiet.** Off by default. The scheduled digest is still sent. The mod-queue parser turns a missing response into an empty list and drops items it cannot parse, so an empty queue cannot be confirmed. Until that read can be confirmed, this setting does not skip a digest. **Generate mod digest now** and the first digest on install always send.
 
 After you change the day or the hour, run **Generate mod digest now** once. That sends a digest and confirms the new weekly time. Saving the setting also tries to update the schedule immediately, and again a few seconds later, so a change to only one of the two fields is picked up even if you do not send a digest by hand.
 
 ## How a digest is sent
 
 1. On install, the app schedules the weekly job and sends the first digest for the past 7 days.
-2. After that, the weekly job sends the digest on the configured day and hour. The quiet-week setting does not skip a digest, because an empty mod queue cannot be confirmed from the listing response.
+2. After that, the weekly job sends the digest on the configured day and hour.
 3. Any moderator can send another one from the community menu.
 
 Updating the app refreshes the schedule. It does not send an extra digest.
@@ -68,7 +67,7 @@ Action types are shown with readable names (`acceptmoderatorinvite` becomes "Acc
 
 The New-folder count is this community's shared unanswered modmail, as far as the conversations API allows. The separate unread numbers come from `getUnreadCount()`, which does not take a community filter and is answered for the app account. They can differ from the unread badge each moderator sees. Both lines are labeled in the digest. If either call fails, the digest still sends and says that part was unavailable.
 
-Very active communities are scanned up to 2,500 mod-log actions and 300 mod-queue items. The digest says so when a scan stops early.
+Very active communities are scanned up to 2,500 mod-log actions and 300 mod-queue items. The digest says so when a scan stops early. If a queue or modmail page stops while more pages remain, that section says the count may be incomplete instead of showing a confident zero.
 
 ## Playtest and publish
 

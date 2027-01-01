@@ -198,12 +198,6 @@
         "label": "Hide individual moderator names",
         "defaultValue": false,
         "helpText": "When on, human moderators are shown as Mod A, Mod B, and so on. Those labels apply only to that message.\nAutoModerator, u/reddit, u/devvit-dev-bot, and this app's account stay named. Removed and banned accounts stay named, because moderators need them."
-      },
-      "skipQuietWeeks": {
-        "type": "boolean",
-        "label": "Skip the weekly digest when the week was quiet",
-        "defaultValue": false,
-        "helpText": "Off by default, so every scheduled digest is still sent.\nThe mod queue parser can turn a missing response into an empty list, so an empty queue cannot be confirmed. Until that read can be confirmed, this setting does not skip a digest.\nGenerate mod digest now and the first digest on install always send."
       }
     }
   },

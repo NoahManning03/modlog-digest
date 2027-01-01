@@ -148,6 +148,9 @@ function userLines(rows: { username: string; count: number }[], limit: number, e
 function queueSection(report: DigestReport): string {
   const queue = report.modqueue;
   if (queue.status !== 'ok') return 'Mod queue: unavailable right now.';
+  if (queue.truncated && queue.count === 0) {
+    return 'The mod queue read stopped early, so this section may be incomplete.';
+  }
   if (queue.count === 0) return 'Mod queue is empty.';
   const oldest =
     queue.oldestCreatedAt === null
@@ -168,7 +171,7 @@ function modmailSection(report: DigestReport): string[] {
   if (mail.newConversations === null) {
     lines.push('New modmail folder: unavailable right now.');
   } else {
-    const suffix = mail.newTruncated ? ' or more' : '';
+    const suffix = mail.newTruncated ? ' or more. This count may be incomplete.' : '';
     lines.push(
       `New conversations in this community's New folder: ${mail.newConversations}${suffix}. That folder is the shared unanswered queue, not a personal unread count.`,
     );
