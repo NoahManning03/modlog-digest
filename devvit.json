@@ -13,8 +13,18 @@
         "forUserType": "moderator",
         "location": "subreddit",
         "endpoint": "/internal/menu/generate-digest"
+      },
+      {
+        "label": "Preview mod digest",
+        "description": "Show the current mod-log digest privately. Nothing is sent.",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/preview-digest"
       }
     ]
+  },
+  "forms": {
+    "digestPreview": "/internal/form/digest-preview"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install",

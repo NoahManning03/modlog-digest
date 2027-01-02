@@ -3,6 +3,10 @@ import { MODMAIL_BODY_LIMIT, NO_REASON, SPAM_REASON, type CountRow, type DigestR
 
 export type FormatOptions = {
   maxChars?: number;
+  /** Replaces the default modmail note when rows are dropped to fit. */
+  shortenedNote?: string;
+  /** Replaces the default modmail note when the body is cut to fit. */
+  truncationNote?: string;
 };
 
 type DisplayLimits = {
@@ -50,7 +54,7 @@ function modLine(row: ModRow): string {
   return `- ${inline(row.label)}: ${row.current} (${delta(row.current, row.prior)})`;
 }
 
-function render(report: DigestReport, limits: DisplayLimits, shortened: boolean): string {
+function render(report: DigestReport, limits: DisplayLimits, shortened: boolean, shortenedNote: string): string {
   const lines: string[] = [
     `**Mod digest** for ${inline(`r/${report.subredditName}`)}`,
     `Generated ${utcStamp(report.generatedAt)}`,
@@ -146,7 +150,7 @@ function render(report: DigestReport, limits: DisplayLimits, shortened: boolean)
 
   lines.push('', '### Mod queue', queueSection(report));
   lines.push('', '### Modmail', ...modmailSection(report));
-  if (shortened) lines.push('', '_Some rows were shortened to fit modmail._');
+  if (shortened) lines.push('', shortenedNote);
   lines.push(
     '',
     '_Sent only to moderators. This app does not store the digest text or the usernames in it._',
@@ -219,19 +223,20 @@ function modmailSection(report: DigestReport): string[] {
 
 export function formatDigest(report: DigestReport, options: FormatOptions = {}): string {
   const maxChars = options.maxChars ?? MODMAIL_BODY_LIMIT;
+  const shortenedNote = options.shortenedNote ?? '_Some rows were shortened to fit modmail._';
+  const truncationNote = options.truncationNote ?? '\n\n_Truncated to fit modmail._';
   const limits: DisplayLimits = { reasons: 8, mods: 12, users: 8 };
   let shortened = false;
-  let text = render(report, limits, shortened);
+  let text = render(report, limits, shortened, shortenedNote);
   while (text.length > maxChars && (limits.reasons > 3 || limits.mods > 3 || limits.users > 3)) {
     shortened = true;
     if (limits.users > 3) limits.users -= 1;
     else if (limits.reasons > 3) limits.reasons -= 1;
     else limits.mods -= 1;
-    text = render(report, limits, shortened);
+    text = render(report, limits, shortened, shortenedNote);
   }
   if (text.length > maxChars) {
-    const note = '\n\n_Truncated to fit modmail._';
-    return text.slice(0, Math.max(0, maxChars - note.length)) + note;
+    return text.slice(0, Math.max(0, maxChars - truncationNote.length)) + truncationNote;
   }
   return text;
 }

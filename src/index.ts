@@ -6,15 +6,29 @@ import {
   redis,
   scheduler,
 } from '@devvit/web/server';
-import type { SettingsValidationRequest, SettingsValidationResponse, UiResponse } from '@devvit/web/shared';
-import type { MenuItemRequest } from '@devvit/web/shared';
+import type {
+  FormRequest,
+  MenuItemRequest,
+  SettingsValidationRequest,
+  SettingsValidationResponse,
+  UiResponse,
+} from '@devvit/web/shared';
 import type { OnAppInstallRequest, OnAppUpgradeRequest, TriggerResponse } from '@devvit/web/shared';
 import type { TaskRequest, TaskResponse } from '@devvit/web/server';
 import { Hono } from 'hono';
+import {
+  PREVIEW_BUSY_TOAST,
+  PREVIEW_FORM_NAME,
+  PreviewTimeoutError,
+  previewForm,
+  previewText,
+  withPreviewTimeout,
+} from './digest/preview.ts';
 import { validateDigestDay, validateDigestHour } from './digest/settings.ts';
 import { GENERATE_DIGEST_JOB, KEYS } from './runtime/keys.ts';
 import { acquireLock } from './runtime/lock.ts';
-import { runDigest } from './runtime/run.ts';
+import { moderatorCheck } from './runtime/moderators.ts';
+import { buildDigestMessage, runDigest } from './runtime/run.ts';
 import { readDigestSettings } from './runtime/settings.ts';
 import { ensureWeeklySchedule, requestScheduleUpdate } from './runtime/schedule.ts';
 
@@ -85,6 +99,47 @@ app.post('/internal/menu/generate-digest', async (c) => {
       },
     });
   }
+});
+
+app.post('/internal/menu/preview-digest', async (c) => {
+  await c.req.json<MenuItemRequest>();
+  if (!(await moderatorCheck())) {
+    return c.json<UiResponse>({
+      showToast: { text: 'Only moderators can preview the mod digest.', appearance: 'neutral' },
+    });
+  }
+  try {
+    const built = await withPreviewTimeout(buildDigestMessage());
+    const text = previewText(built.report, built.settings);
+    return c.json<UiResponse>({
+      showForm: {
+        name: PREVIEW_FORM_NAME,
+        form: previewForm(text),
+      },
+    });
+  } catch (error) {
+    if (error instanceof PreviewTimeoutError) {
+      return c.json<UiResponse>({
+        showToast: { text: PREVIEW_BUSY_TOAST, appearance: 'neutral' },
+      });
+    }
+    console.error('Could not build a digest preview', error instanceof Error ? error.message : 'unknown');
+    return c.json<UiResponse>({
+      showToast: { text: 'Could not build the preview. Try again in a minute.', appearance: 'neutral' },
+    });
+  }
+});
+
+app.post('/internal/form/digest-preview', async (c) => {
+  await c.req.json<FormRequest<{ preview?: string }>>();
+  if (!(await moderatorCheck())) {
+    return c.json<UiResponse>({
+      showToast: { text: 'Only moderators can preview the mod digest.', appearance: 'neutral' },
+    });
+  }
+  return c.json<UiResponse>({
+    showToast: { text: 'Preview closed. Nothing was sent.', appearance: 'neutral' },
+  });
 });
 
 app.post('/internal/scheduler/generate-digest', async (c) => {
