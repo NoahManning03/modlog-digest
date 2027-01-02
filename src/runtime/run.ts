@@ -24,6 +24,51 @@ async function recentlySent(): Promise<boolean> {
   return age >= 0 && age < SCHEDULE_DEDUPE_MS;
 }
 
+export type BuiltDigest = {
+  settings: Awaited<ReturnType<typeof readDigestSettings>>;
+  report: ReturnType<typeof buildDigest>;
+  subject: string;
+  bodyMarkdown: string;
+  queueCount: number;
+};
+
+/**
+ * Read the current settings and build the digest text.
+ * Does not send modmail, write the last-run keys, or touch the schedule.
+ */
+export async function buildDigestMessage(): Promise<BuiltDigest> {
+  const subredditName = context.subredditName;
+  if (!subredditName) throw new Error('This action has to run inside a community.');
+
+  const now = new Date();
+  const settings = await readDigestSettings();
+  const [modlog, modqueue, modmail, removalReasons] = await Promise.all([
+    collectModlog(subredditName, new Date(now.getTime() - WINDOW_MS * 2)),
+    collectQueue(subredditName),
+    collectModmail(subredditName),
+    collectRemovalReasons(subredditName),
+  ]);
+  const report = buildDigest({
+    subredditName,
+    now,
+    actions: modlog.actions,
+    anonymizeMods: settings.anonymizeMods,
+    modlogTruncated: modlog.truncated,
+    modlogScanned: modlog.actions.length,
+    modqueue,
+    modmail,
+    removalReasons,
+    appAccounts: currentAppAccounts(),
+  });
+  return {
+    settings,
+    report,
+    subject: digestSubject(subredditName, now),
+    bodyMarkdown: formatDigest(report),
+    queueCount: modqueue.count,
+  };
+}
+
 export async function runDigest(reason: 'install' | 'schedule' | 'manual'): Promise<DigestRunResult> {
   const subredditName = context.subredditName;
   if (!subredditName) {
@@ -41,39 +86,19 @@ export async function runDigest(reason: 'install' | 'schedule' | 'manual'): Prom
     return { ok: true, message: 'Digest already sent.' };
   }
 
-  const now = new Date();
-  const settings = await readDigestSettings();
   try {
-    const [modlog, modqueue, modmail, removalReasons] = await Promise.all([
-      collectModlog(subredditName, new Date(now.getTime() - WINDOW_MS * 2)),
-      collectQueue(subredditName),
-      collectModmail(subredditName),
-      collectRemovalReasons(subredditName),
-    ]);
-    const report = buildDigest({
-      subredditName,
-      now,
-      actions: modlog.actions,
-      anonymizeMods: settings.anonymizeMods,
-      modlogTruncated: modlog.truncated,
-      modlogScanned: modlog.actions.length,
-      modqueue,
-      modmail,
-      removalReasons,
-      appAccounts: currentAppAccounts(),
-    });
-    const subject = digestSubject(subredditName, now);
-    const bodyMarkdown = formatDigest(report);
+    const built = await buildDigestMessage();
+    const { settings, report, subject, bodyMarkdown } = built;
     const subredditId = context.subredditId;
     if (settings.delivery === 'notification') {
       await reddit.modMail.createModNotification({ subject, bodyMarkdown, subredditId });
     } else {
       await reddit.modMail.createModDiscussionConversation({ subject, bodyMarkdown, subredditId });
     }
-    await redis.set(KEYS.lastRunAt, now.toISOString());
+    await redis.set(KEYS.lastRunAt, report.generatedAt.toISOString());
     await redis.set(KEYS.lastRunOk, '1');
     console.log(
-      `Digest sent (${reason}) actions=${report.totalCurrent} queue=${modqueue.count} delivery=${settings.delivery}`,
+      `Digest sent (${reason}) actions=${report.totalCurrent} queue=${built.queueCount} delivery=${settings.delivery}`,
     );
     const destination = settings.delivery === 'notification' ? 'a modmail notification' : 'Mod Discussions';
     return { ok: true, message: `Mod digest sent to ${destination}.` };

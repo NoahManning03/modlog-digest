@@ -17,6 +17,8 @@ While building a digest, the app reads, from Reddit, for that community only:
 
 The digest can include moderator usernames, action types, removal reasons when the log contains them, and the usernames of accounts that were removed or banned. A setting can hide human moderator names in the message. It does not hide removed or banned accounts, because that is the point of the workload summary.
 
+A moderator can also preview the current digest. That preview is shown only to the moderator who asked for it. It is not sent to modmail and it is not stored.
+
 ## What the app stores
 
 The app stores a few small values in Reddit-hosted Redis for that installation:
@@ -30,7 +32,7 @@ It does not store the digest text, the mod log, modmail bodies, or lists of user
 
 ## What leaves Reddit
 
-Nothing. The app does not use HTTP fetch, external servers, analytics, or a language model. Digest text is written back to Reddit modmail and is not copied anywhere else.
+Nothing. The app does not use HTTP fetch, external servers, analytics, or a language model. Digest text is written back to Reddit modmail, or shown privately to the moderator who asked for a preview, and is not copied anywhere else.
 
 ## How long data lasts
 

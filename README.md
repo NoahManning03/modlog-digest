@@ -19,6 +19,8 @@ The message is shortened if it would be too long for modmail. The app does not p
 
 Moderators can also open the community menu and choose **Generate mod digest now**. Reddit shows a confirmation toast immediately. The digest itself arrives in modmail a moment later.
 
+**Preview mod digest** builds the same digest with the community's current settings and shows it only to the moderator who asked. The preview states the configured delivery and the weekly schedule in UTC. It does not send modmail or a Mod Discussion, and it does not mark a digest as sent or change the schedule. A long preview is shortened, and the preview says so.
+
 ## Permissions
 
 The app asks only for what the digest needs.
@@ -56,6 +58,7 @@ After you change the day or the hour, run **Generate mod digest now** once. That
 1. On install, the app schedules the weekly job and sends the first digest for the past 7 days.
 2. After that, the weekly job sends the digest on the configured day and hour.
 3. Any moderator can send another one from the community menu.
+4. Any moderator can preview the current digest from the community menu. The preview is not sent.
 
 Updating the app refreshes the schedule. It does not send an extra digest.
 
@@ -82,6 +85,8 @@ npx devvit playtest r/your_test_subreddit
 `your_test_subreddit` must be a community you moderate with fewer than 200 members. The `r/` prefix is optional. You can also run `npm run dev -- r/your_test_subreddit`, which is the same playtest command.
 
 Playtest installs the app and streams logs. The first install sends a digest and schedules the weekly job. Later code updates should refresh the schedule without sending another digest. If a playtest wipes the installation's storage, the next install sends the first digest again.
+
+On the test community, open the subreddit menu and choose **Preview mod digest**. Confirm the form shows the current delivery and the weekly time in UTC, and that no new modmail or Mod Discussion arrives. Close the form, then use **Generate mod digest now** and confirm that send still works.
 
 Check types and tests before you upload:
 
