@@ -19,7 +19,7 @@ The message is shortened if it would be too long for modmail. The app does not p
 
 Moderators can also open the community menu and choose **Generate mod digest now**. Reddit shows a confirmation toast immediately. The digest itself arrives in modmail a moment later.
 
-**Preview mod digest** builds the same digest with the community's current settings and shows it only to the moderator who asked. The preview states the configured delivery and the weekly schedule in UTC. It does not send modmail or a Mod Discussion, and it does not mark a digest as sent or change the schedule. A long preview is shortened, and the preview says so.
+**Preview mod digest** builds the same digest with the community's current settings and shows it only to the moderator who asked. The preview states the configured delivery and the weekly schedule in UTC. It does not send modmail or a Mod Discussion, and it does not mark a digest as sent or change the schedule. A long preview is shortened, and the preview says so. If the community is too busy to finish the preview quickly, the menu shows a toast and asks you to use **Generate mod digest now** for the full digest in modmail.
 
 ## Permissions
 

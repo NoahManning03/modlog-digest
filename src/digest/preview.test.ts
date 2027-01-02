@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildDigest } from './aggregate.ts';
-import { PREVIEW_LIMIT, previewForm, previewIntro, previewText } from './preview.ts';
+import {
+  PREVIEW_LIMIT,
+  PreviewTimeoutError,
+  previewForm,
+  previewIntro,
+  previewText,
+  previewWarnings,
+  withPreviewTimeout,
+} from './preview.ts';
+import { moderatorCheck } from '../runtime/moderators.ts';
 import type { DigestAction, DigestInput } from './types.ts';
 
 const NOW = new Date('2026-12-08T14:00:00.000Z');
@@ -109,6 +118,73 @@ describe('digest preview', () => {
     assert.match(text, /shortened to fit this preview|Preview shortened to fit this form/);
     assert.equal(text.includes('fit modmail'), false);
     assert.ok(PREVIEW_LIMIT < 9000);
+  });
+
+  it('keeps incomplete and unavailable warnings when a preview is cut', () => {
+    const actions: DigestAction[] = [];
+    for (let index = 0; index < 40; index += 1) {
+      actions.push({
+        id: `r${index}`,
+        type: 'removelink',
+        moderatorName: `mod${index}`,
+        createdAt: hoursAgo(1),
+        targetId: `t3_${index}`,
+        targetAuthor: `user${index}`,
+        details: `Rule ${index} ${'x'.repeat(80)}`,
+        targetKind: 'post',
+      });
+    }
+    const report = buildDigest(
+      input(actions, {
+        modlogTruncated: true,
+        modqueue: { status: 'unavailable', count: 0, oldestCreatedAt: null, truncated: false },
+        modmail: {
+          status: 'partial',
+          newConversations: 0,
+          newTruncated: true,
+          unreadNew: null,
+          unreadInProgress: null,
+        },
+      }),
+    );
+    const warnings = previewWarnings(report);
+    assert.ok(warnings.some((line) => line.includes('mod log scan stopped early')));
+    assert.ok(warnings.includes('Mod queue: unavailable right now.'));
+    assert.ok(warnings.some((line) => line.includes('This count may be incomplete.')));
+    assert.ok(warnings.includes('App-account unread counts: unavailable right now.'));
+
+    const full = previewText(report, settings, 20_000);
+    const limit = 1200;
+    const text = previewText(report, settings, limit);
+    assert.ok(full.length > limit);
+    assert.ok(text.length <= limit);
+    const cutAt = text.indexOf('Preview shortened to fit this form.');
+    assert.ok(cutAt > 0);
+    for (const warning of warnings) {
+      const at = text.indexOf(warning);
+      assert.ok(at >= 0 && at < cutAt, warning);
+    }
+  });
+
+  it('stops waiting when preview collection exceeds the time limit', async () => {
+    const started = Date.now();
+    await assert.rejects(
+      () => withPreviewTimeout(new Promise(() => undefined), 20),
+      (error: unknown) => error instanceof PreviewTimeoutError,
+    );
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(await withPreviewTimeout(Promise.resolve('ready'), 50), 'ready');
+  });
+
+  it('fails closed when the moderator check throws', async () => {
+    assert.equal(await moderatorCheck(async () => true), true);
+    assert.equal(await moderatorCheck(async () => false), false);
+    assert.equal(
+      await moderatorCheck(async () => {
+        throw new Error('moderator lookup failed');
+      }),
+      false,
+    );
   });
 
   it('shows the preview in a disabled read-only field', () => {
